@@ -755,26 +755,11 @@
     const INITIAL_SETTINGS = "__INITIAL_SETTINGS__";
     // v1.80：觸控為主的裝置（手機、平板）。用主要指標判斷，不看瀏覽器識別字串（iPad 預設偽裝成 Mac）。
     const CWFM_TOUCH_UI = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
-    // v1.88.0：觸控裝置設定面板內容的放大倍數（17 ÷ 13 ≈ 1.3：iOS 原生選單字級 ÷ 面板控制項字級）；電腦不放大（使用者定案）
-    const CWFM_PANEL_ZOOM = CWFM_TOUCH_UI ? 1.3 : 1;
-    // v1.88.1：zoom 範圍內元素在畫面上的位置。新版瀏覽器的 getBoundingClientRect() 回報放大後的值；
-    // iOS 15 Safari（舊版 WebKit）回報沒乘倍數的值（相對視窗原點縮成 1/倍數），教學框與放大版滑桿因此偏左上、變小（iPad 實機回報）。
-    // 用同一個元素的 gBCR 高度 ÷ offsetHeight 判斷是哪一種：≈ 倍數＝新版不用改；≈ 1＝舊版，座標乘回倍數。
-    let cwfmZoomRectFix = null; // null＝還沒量到；1＝不用改；倍數＝要乘
-    function cwfmVisRect(el) {
-        const r = el.getBoundingClientRect();
-        if (CWFM_PANEL_ZOOM === 1 || !el.closest || !el.closest('.cwfm-fields-wrap')) return r;
-        if (cwfmZoomRectFix === null) {
-            const h = el.offsetHeight;
-            if (h > 0 && r.height > 0) cwfmZoomRectFix = Math.abs(r.height / h - CWFM_PANEL_ZOOM) < Math.abs(r.height / h - 1) ? 1 : CWFM_PANEL_ZOOM;
-            else return r;
-        }
-        const f = cwfmZoomRectFix;
-        if (f === 1) return r;
-        const left = r.left * f, top = r.top * f, width = r.width * f, height = r.height * f;
-        return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };
-    }
-    window.__cwfm.visRectFix = () => cwfmZoomRectFix;
+    // v1.89.0：觸控時圖示跟著字階放大的倍數（17 ÷ 13）；不再用 CSS zoom（v1.88.0～.2 的 zoom 連線條一起放大，
+    // 而且 iOS 15 在 zoom 裡回報沒乘倍數的位置，要 v1.88.1 的 cwfmVisRect 補救）。
+    const CWFM_ICON_SCALE = CWFM_TOUCH_UI ? 1.3 : 1;
+    // 疊在面板元件上的東西（教學框、放大版滑桿）量位置都走這裡；沒有 zoom 之後就是 getBoundingClientRect
+    function cwfmVisRect(el) { return el.getBoundingClientRect(); }
     const INITIAL_POSITION = "__INITIAL_POSITION__";
     // v1.79：這本書的書籤與跳轉紀錄（Tampermonkey＝GM 的 cwfm-bookdata-<書號>；Docker＝開機段落讀 localStorage）。
     // 外層沒有替換（舊版 Docker 建置）時會是原本的字串，當作沒有資料。
@@ -921,7 +906,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.88.2', '2026-11-03'];
+    const CWFM_RELEASE = ['1.89.0', '2026-11-03'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -2775,7 +2760,7 @@
             // 捲動。原本整個面板一起捲，標題列只 sticky 在上方，左右捲動時
             // 標題列與分隔線會被捲出去、右側缺一塊（使用者截圖回報）。
             '  display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;',
-            '  font-family: sans-serif; font-size: 13px;',
+            '  font-family: sans-serif; font-size: var(--cwfm-fs-body);',
             '  transition: transform 0.2s ease;',
             '}',
             // [cwfm] 標題列獨立成 header 區塊，永遠橫跨整個面板寬度，
@@ -2798,12 +2783,12 @@
             '.cwfm-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; }',
             // v1.81.1：字級跟其他分組一致——名稱同欄位說明 12px 灰、內容與連結同控制項 13px
             '.cwfm-about-row { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; }',
-            '.cwfm-about-row > span:first-child { flex: 0 0 auto; font-size: 12px; color: var(--cwfm-text-secondary); }',
-            '.cwfm-about-row > span:last-child { margin-left: auto; font-size: 13px; color: var(--cwfm-text); text-align: right; user-select: text; }',
-            '.cwfm-about-links { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 6px; font-size: 13px; }',
+            '.cwfm-about-row > span:first-child { flex: 0 0 auto; font-size: var(--cwfm-fs-label); color: var(--cwfm-text); }', // v1.89.0：同其他項目名稱
+            '.cwfm-about-row > span:last-child { margin-left: auto; font-size: var(--cwfm-fs-body); color: var(--cwfm-text); text-align: right; user-select: text; }',
+            '.cwfm-about-links { display: flex; flex-wrap: wrap; gap: 16px; padding-top: 6px; font-size: var(--cwfm-fs-body); }',
             '.cwfm-about-links a { color: var(--cwfm-accent); text-decoration: none; } .cwfm-about-links a:hover { text-decoration: underline; }',
             '.cwfm-panel-header h3 {',
-            '  margin: 0; font-size: 15px; line-height: 32px; height: 32px;',
+            '  margin: 0; font-size: var(--cwfm-fs-title); line-height: 32px; height: 32px;',
             '  color: var(--cwfm-text);',
             '}',
             // [cwfm] 內容區塊補回左/右/下的 padding（上面已經被標題列自己
@@ -2844,7 +2829,7 @@
             // 標題看起來比底下的欄位標籤還不顯眼，跟「標題該跳出來」
             // 的設計原則相反。字級小、大寫、加字距這種「類別標籤」式
             // 處理是合理的設計選擇，維持不變，只改顏色。
-            '  margin: 0 0 10px; font-size: 11px; font-weight: 600;',
+            '  margin: 0 0 10px; font-size: var(--cwfm-fs-group); font-weight: 700;',
             '  letter-spacing: 0.04em; text-transform: uppercase;',
             '  color: var(--cwfm-text);',
             '}',
@@ -2928,7 +2913,7 @@
             '.cwfm-keychip {',
             '  display: inline-flex; align-items: center; gap: 4px;',
             '  background: var(--cwfm-surface-elevated); border: 1px solid var(--cwfm-border-light); border-radius: 4px;',
-            '  padding: 3px 4px 3px 8px; font-size: 12px; color: var(--cwfm-text);',
+            '  padding: 3px 4px 3px 8px; font-size: var(--cwfm-fs-small); color: var(--cwfm-text);',
             '}',
             // [cwfm] 上一輪誤以為是 Firefox 特有的焦點外框行為，後來查
             // 出真正原因是選擇器優先權（見 .cwfm-panel .cwfm-keychip-edit
@@ -2945,11 +2930,11 @@
             '.cwfm-keychip-remove:hover { color: var(--cwfm-text); background: var(--cwfm-border); }',
             '.cwfm-keychip-add {',
             '  background: none; border: 1px dashed var(--cwfm-border-light); border-radius: 4px;',
-            '  color: var(--cwfm-text-secondary); font-size: 12px; padding: 3px 8px; cursor: pointer;',
+            '  color: var(--cwfm-text-secondary); font-size: var(--cwfm-fs-small); padding: 3px 8px; cursor: pointer;',
             '}',
             '.cwfm-keychip-add:hover { color: var(--cwfm-text); border-color: var(--cwfm-text-secondary); }',
             '.cwfm-keychip-add:disabled { color: var(--cwfm-accent); border-color: var(--cwfm-accent); cursor: default; }',
-            '.cwfm-keylist-hint { color: #e0a030; font-size: 12px; margin-top: 4px; }',
+            '.cwfm-keylist-hint { color: #e0a030; font-size: var(--cwfm-fs-small); margin-top: 4px; }',
             // [cwfm] 「藍色」現在統一只代表「目前選中」（見下面
             // .cwfm-keychip-selected），不再另外給上傳字型專屬的藍色
             // 底色——兩種意思疊在同一個顏色上會讓使用者分不清楚「這個
@@ -2979,34 +2964,36 @@
             '}',
             '.cwfm-keychip-text { cursor: pointer; }',
             // v1.84.0：內建標籤（設定檔、配色）的前置圖示＋內建與自訂之間的細分隔線
-            '.cwfm-keychip-bicon { display: inline-flex; align-items: center; color: var(--cwfm-text-secondary); line-height: 0; flex-shrink: 0; cursor: pointer; }',
-            '.cwfm-keychip-bicon svg { display: block; }',
+            '.cwfm-keychip-bicon { display: inline-flex; align-items: center; color: inherit; line-height: 0; flex-shrink: 0; cursor: pointer; }',
+            // v1.89.0：flex 置中的是盒子不是墨水——中文字墨水重心比字框中心低，圖示照盒子置中會看起來偏高（4 倍截圖量：
+            // 電腦 0.4～1.2px、觸控 0.6～1.6px）。往下補約 0.06em（跟著字級走），兩種裝置都在 ±0.5px 內
+            '.cwfm-keychip-bicon svg { display: block; transform: translateY(0.06em); }',
             '.cwfm-keychip-selected .cwfm-keychip-bicon { color: var(--cwfm-text); }',
             // v1.87.0：設定檔「這次有調整」——選中標籤名稱後加橘點、標籤列下方淡橘狀態列、標題列〔還原這次調整〕
             // （橘色沿用錯誤紀錄卡的注意類顏色 #f5a623：表示有變動、可處理，不是錯誤）
             '.cwfm-keychip-adjusted .cwfm-keychip-text::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #f5a623; margin-left: 5px; vertical-align: middle; }',
             '.cwfm-prof-status { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 6px 5px 10px; border-radius: 8px;',
-            '  background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.35); font-size: 12px; line-height: 1.5; color: #ffc861; }',
+            '  background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.35); font-size: var(--cwfm-fs-small); line-height: 1.5; color: #ffc861; }',
             '.cwfm-prof-status-text { flex: 1 1 auto; min-width: 0; }',
             '.cwfm-prof-restore { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;',
-            '  border: 1px solid rgba(245,166,35,0.55); background: transparent; color: #ffc861; font-size: 12px; line-height: 18px; cursor: pointer; white-space: nowrap; }',
+            '  border: 1px solid rgba(245,166,35,0.55); background: transparent; color: #ffc861; font-size: var(--cwfm-fs-small); line-height: 18px; cursor: pointer; white-space: nowrap; }',
             '.cwfm-prof-restore:hover { background: rgba(245,166,35,0.16); }',
             '.cwfm-prof-restore svg { flex: 0 0 auto; }',
             '.cwfm-panel-header .cwfm-prof-restore-hdr { margin-left: auto; }',
             'html[data-cwfm-scheme="light"] .cwfm-prof-status { color: #8a5300; border-color: rgba(245,166,35,0.45); }',
             'html[data-cwfm-scheme="light"] .cwfm-prof-restore { color: #8a5300; border-color: rgba(245,166,35,0.60); }',
             // v1.85.0：分組內的小標題、設定檔分組裡「新書開啟時套用」小區塊
-            '.cwfm-subhead { font-size: 12px; font-weight: 600; color: var(--cwfm-text-secondary); margin: 14px 0 2px; }',
+            '.cwfm-subhead { font-size: var(--cwfm-fs-label); font-weight: 600; color: var(--cwfm-text-secondary); margin: 14px 0 2px; }', // v1.89.0：分組內小標題跟項目名稱同大、灰色（不比下一級小）
             '.cwfm-subhead-first { margin-top: 0; }',
             '.cwfm-newbook { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cwfm-border); }',
-            '.cwfm-newbook-title { font-size: 13px; font-weight: 600; color: var(--cwfm-text); }',
+            '.cwfm-newbook-title { font-size: var(--cwfm-fs-body); font-weight: 600; color: var(--cwfm-text); }',
             // v1.86.0（使用者選 A）：名稱一行、選單一行佔滿寬度，不跟名稱擠同一行（窄面板會把名稱擠成一字一行）；
             // 分隔線只在兩項之間，說明文字跟第一項之間不隔開（說明屬於整個區塊）
             '.cwfm-newbook-row { padding: 10px 0; }',
             '.cwfm-newbook-row + .cwfm-newbook-row { border-top: 1px solid var(--cwfm-border); }',
             // 前面加 .cwfm-panel：要蓋過 '.cwfm-panel label'（display:block、上邊距 14px），兩條優先權相同時排在後面的才贏
-            '.cwfm-panel .cwfm-newbook-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--cwfm-text); white-space: nowrap; margin: 0 0 6px; }',
-            '.cwfm-newbook-row label svg { display: block; color: var(--cwfm-text-secondary); flex: 0 0 auto; }',
+            '.cwfm-panel .cwfm-newbook-row label { display: flex; align-items: center; gap: 6px; font-size: var(--cwfm-fs-body); line-height: 18px; color: var(--cwfm-text); white-space: nowrap; margin: 0 0 6px; }',
+            '.cwfm-newbook-row label svg { display: block; color: inherit; flex: 0 0 auto; }', // v1.89.0：圖示跟旁邊文字同色（使用者定案）
             '.cwfm-newbook-row select { display: block; width: 100%; box-sizing: border-box; }',
             '.cwfm-keylist-sep { width: 1px; height: 20px; background: var(--cwfm-border-light); margin: 0 4px; flex: 0 0 auto; }',
             // [cwfm] 改名圖示平常隱藏，滑鼠移到整個標籤上面才淡入顯示——
@@ -3028,7 +3015,7 @@
             // 的行為，選擇器故意寫得更具體，確保這裡的重置贏過那條通用
             // 規則。
             '  background: none; border: none; border-bottom: 1px solid var(--cwfm-accent);',
-            '  border-radius: 0; color: var(--cwfm-text); font-size: 12px; padding: 1px 2px;',
+            '  border-radius: 0; color: var(--cwfm-text); font-size: var(--cwfm-fs-small); padding: 1px 2px;',
             '  width: 90px; outline: none; box-shadow: none;',
             '  -webkit-appearance: none; -moz-appearance: none; appearance: none;',
             '}',
@@ -3043,17 +3030,17 @@
             '  padding: 20px; max-width: 360px; box-shadow: 0 8px 28px rgba(0,0,0,0.5);',
             '  font-family: sans-serif;',
             '}',
-            '.cwfm-confirm-box h4 { margin: 0 0 10px; color: var(--cwfm-text); font-size: 15px; }',
+            '.cwfm-confirm-box h4 { margin: 0 0 10px; color: var(--cwfm-text); font-size: var(--cwfm-fs-title); }',
             '.cwfm-prompt-input {',
             '  width: 100%; box-sizing: border-box; background: var(--cwfm-surface);',
             '  border: 1px solid var(--cwfm-border-light); border-radius: 4px; color: var(--cwfm-text);',
-            '  font-size: 13px; padding: 6px 8px; margin-bottom: 16px;',
+            '  font-size: var(--cwfm-fs-body); padding: 6px 8px; margin-bottom: 16px;',
             '}',
             '.cwfm-prompt-input:focus { border-color: var(--cwfm-accent); outline: none; }',
-            '.cwfm-confirm-box p { margin: 0 0 16px; color: var(--cwfm-text-secondary); font-size: 13px; line-height: 1.6; }',
+            '.cwfm-confirm-box p { margin: 0 0 16px; color: var(--cwfm-text-secondary); font-size: var(--cwfm-fs-body); line-height: 1.6; }',
             '.cwfm-confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; }',
             '.cwfm-confirm-cancel, .cwfm-confirm-ok {',
-            '  border-radius: 4px; padding: 6px 14px; font-size: 13px; cursor: pointer;',
+            '  border-radius: 4px; padding: 6px 14px; font-size: var(--cwfm-fs-body); cursor: pointer;',
             '}',
             '.cwfm-confirm-cancel { background: none; border: 1px solid var(--cwfm-border-light); color: var(--cwfm-text-secondary); }',
             '.cwfm-confirm-cancel:hover { border-color: var(--cwfm-text-secondary); color: var(--cwfm-text); }',
@@ -3062,8 +3049,8 @@
             // 錯誤紀錄卡（深色為預設、淺色另一套；色值取自 YouTube Channel Memory 的 warn：#f5a623）
             '.cwfm-errlog-card { margin: 2px 0 4px; border: 1px solid rgba(245,166,35,0.40); border-radius: 10px; overflow: hidden; }',
             '.cwfm-errlog-head { padding: 9px 12px 8px; background: rgba(245,166,35,0.14); border-bottom: 1px solid rgba(245,166,35,0.30);',
-            '  color: #ffc861; font-weight: 700; font-size: 13px; }',
-            '.cwfm-errlog-body { padding: 8px 12px 10px; font-size: 12px; line-height: 1.6; color: var(--cwfm-text); }',
+            '  color: #ffc861; font-weight: 700; font-size: var(--cwfm-fs-body); }',
+            '.cwfm-errlog-body { padding: 8px 12px 10px; font-size: var(--cwfm-fs-small); line-height: 1.6; color: var(--cwfm-text); }',
             '.cwfm-errlog-body ul { margin: 0 0 4px; padding-left: 18px; }',
             '.cwfm-errlog-toggle .cwfm-checkbox-row label:first-child { font-weight: 600; color: #ffc861; }',
             'html[data-cwfm-scheme="light"] .cwfm-errlog-card { border-color: rgba(245,166,35,0.45); }',
@@ -3073,10 +3060,11 @@
             '.cwfm-errlog-deps.cwfm-disabled { opacity: 0.4; }',
             '.cwfm-errlog-deps.cwfm-disabled button, .cwfm-errlog-deps.cwfm-disabled a { pointer-events: none; cursor: default; }',
             '.cwfm-errlog-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }',
-            '.cwfm-errlog-buttons button { padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; }',
+            '.cwfm-errlog-buttons button { padding: 5px 12px; border-radius: 6px; font-size: var(--cwfm-fs-small); cursor: pointer; }',
             '.cwfm-btn-danger-outline { background: none; border: 1px solid #d04040; color: #e05555; }',
             // v1.86.0：閱讀紀錄的〔清除〕跟錯誤紀錄的〔清除記錄〕同一個樣子（尺寸照 .cwfm-errlog-buttons button）
-            '.cwfm-checkbox-row .cwfm-btn-danger-outline { padding: 5px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; flex: 0 0 auto; }',
+            '.cwfm-checkbox-row .cwfm-btn-danger-outline { padding: 5px 12px; border-radius: 6px; font-size: var(--cwfm-fs-small); cursor: pointer; flex: 0 0 auto; }',
+            '.cwfm-field-hint { font-size: var(--cwfm-fs-small); color: var(--cwfm-text-secondary); }', // v1.89.0：說明一律小一級（原本繼承面板 13px）
             '.cwfm-field-hint a { color: var(--cwfm-accent); word-break: break-all; }',
             '.cwfm-consent-dialog { border: 2px solid #FAC775; border-radius: 12px; }',
             '.cwfm-confirm-ok:hover { background: #c03838; }',
@@ -3084,11 +3072,11 @@
             '.cwfm-panel[data-side="left"].cwfm-open { transform: translateX(0); }',
             '.cwfm-panel[data-side="right"] { right: 0; transform: translateX(105%); }',
             '.cwfm-panel[data-side="right"].cwfm-open { transform: translateX(0); }',
-            '.cwfm-panel label { display: block; margin: 14px 0 4px; font-size: 12px; color: var(--cwfm-text-secondary); }',
+            '.cwfm-panel label { display: block; margin: 14px 0 4px; font-size: var(--cwfm-fs-label); color: var(--cwfm-text); }', // v1.89.0：項目名稱用主文字色，說明才退後成灰（03 第 ⑪ 節：名稱比說明亮一階）
             '.cwfm-panel input[type="text"], .cwfm-panel input[type="number"] {',
             '  width: 100%; box-sizing: border-box; padding: 5px 8px;',
             '  background: var(--cwfm-surface-elevated); border: 1px solid var(--cwfm-border-light); color: var(--cwfm-text); border-radius: 4px;',
-            '  font-size: 13px;',
+            '  font-size: var(--cwfm-fs-body);',
             '}',
             // [cwfm] 原本只有寬度設定，其餘完全是瀏覽器原生外觀——這正是
             // 使用者回報「圓點顏色太深、不協調」的根因：原生外觀不會跟著
@@ -3139,44 +3127,30 @@
             '.cwfm-tut-arrow[data-side="bottom"] { top: 100%; box-shadow: 1px 1px 0 0 var(--cwfm-shadow-ring-strong); }',
             '.cwfm-tut-arrow[data-side="left"] { left: 0; box-shadow: -1px 1px 0 0 var(--cwfm-shadow-ring-strong); }',
             '.cwfm-tut-arrow[data-side="right"] { left: 100%; box-shadow: 1px -1px 0 0 var(--cwfm-shadow-ring-strong); }',
-            '.cwfm-tut-title { position: relative; font-size: 16px; font-weight: 700; line-height: 22px; margin-bottom: 6px; }',
-            '.cwfm-tut-body { position: relative; font-size: 14px; line-height: 1.6; color: var(--cwfm-text); }',
+            '.cwfm-tut-title { position: relative; font-size: 15px; font-weight: 700; line-height: 22px; margin-bottom: 6px; }',
+            '.cwfm-tut-body { position: relative; font-size: 13px; line-height: 1.6; color: var(--cwfm-text); }',
             '.cwfm-tut-foot { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 12px; }',
             '.cwfm-tut-count { font-size: 12px; color: var(--cwfm-text-secondary); margin-right: auto; }',
             '.cwfm-tut-foot button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 6px; cursor: pointer; }',
             '.cwfm-tut-skip { background: none; border: 1px solid var(--cwfm-border); color: var(--cwfm-text-secondary); }',
             '.cwfm-tut-next { background: var(--cwfm-accent); border: 1px solid var(--cwfm-accent); color: #fff; }',
-            // 觸控裝置跟設定面板一樣放大約 1.3 倍
+            // v1.89.0：照字階——電腦 標題 15／內文 13／註腳 12，觸控 標題 20／內文與按鈕 17／註腳 15（iOS）
             '.cwfm-tut-touch .cwfm-tut-card { width: min(420px, calc(100vw - 16px)); padding: 18px 20px 16px; }',
             '.cwfm-tut-touch .cwfm-tut-title { font-size: 20px; line-height: 28px; }',
-            '.cwfm-tut-touch .cwfm-tut-body { font-size: 18px; }',
+            '.cwfm-tut-touch .cwfm-tut-body { font-size: 17px; }',
             '.cwfm-tut-touch .cwfm-tut-count { font-size: 15px; }',
             '.cwfm-tut-touch .cwfm-tut-foot button { font-size: 17px; padding: 10px 18px; }',
             '.cwfm-mag-bubble b { font-size: 20px; }',
             '@media (prefers-reduced-motion: reduce) { .cwfm-mag { transform: none; transition: opacity 0.15s; } }',
-            // v1.88.0：觸控目標至少 44×44（Apple HIG 44pt、Material 48dp）。外觀不變，用透明的 ::after 把可點範圍撐大。
-            // 設定內容被放大 CWFM_PANEL_ZOOM 倍，裡面的 44px 要寫成 44 ÷ 1.3 ≈ 34px（--cwfm-hit），工具列與標題列不放大、照寫 44px。
-            '@media (pointer: coarse) {',
-            '  :root { --cwfm-hit: 44px; }',
-            '  .cwfm-fields-wrap { --cwfm-hit: 34px; }',
-            '  .cwfm-stepper-btn, .cwfm-switch, .cwfm-group-title-collapsible, .cwfm-keychip, .cwfm-close-btn, .cwfm-confirm-cancel,',
-            '  .cwfm-toolbar button, .cwfm-toolbar-top button { position: relative; }',
-            '  .cwfm-switch::after, .cwfm-group-title-collapsible::after, .cwfm-keychip::after, .cwfm-close-btn::after, .cwfm-confirm-cancel::after,',
-            '  .cwfm-toolbar button::after, .cwfm-toolbar-top button::after {',
-            '    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);',
-            '    width: max(100%, var(--cwfm-hit)); height: max(100%, var(--cwfm-hit)); }',
-            // 調整器 − 數值 ＋：− 只往左、＋ 只往右擴（中間是數字框），上下撐到 44；外框改成不裁切，按鈕自己帶圓角
-            '  .cwfm-panel .cwfm-stepper { overflow: visible; }', // 要比後面原本的 .cwfm-stepper { overflow: hidden } 優先
-            '  .cwfm-panel .cwfm-stepper-btn:first-child { border-radius: 5px 0 0 5px; }',
-            '  .cwfm-panel .cwfm-stepper-btn:last-child { border-radius: 0 5px 5px 0; }',
-            '  .cwfm-stepper-btn::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); height: var(--cwfm-hit); width: max(100%, var(--cwfm-hit)); }',
-            '  .cwfm-stepper-btn:first-child::after { right: 0; }',
-            '  .cwfm-stepper-btn:last-child::after { left: 0; }',
-            // 下拉選單不能加 ::after（替換元素），直接把高度撐到 44
-            '  .cwfm-panel select { min-height: var(--cwfm-hit); }',
-            // − ＋ 長按：不選取文字、不跳長按選單（iOS 放大鏡會送 touchcancel，把連續加減打斷）
-            '  .cwfm-stepper, .cwfm-stepper-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }',
-            '}',
+            // v1.89.0：字階（設定面板）。電腦照 macOS 系統字級（內文 13、說明 12），觸控照 iOS（內文與控制項 17、說明 15、
+            // 註腳 13、標題 20），從 44px 觸控目標回推。分組標題跟項目名稱同級（使用者定案：可收合的標題不用特地大一級，靠三角形與卡片區分）。層級只靠字級與顏色區分，不靠字重——很多預設字型沒有粗體字重，
+            // 加粗會看不出差別（使用者定案）：面板標題 > 分組標題 > 項目名稱（主文字色）＝分組內小標題（灰）> 說明（灰、小一級）。
+            // 取代 v1.88 的整塊 zoom：zoom 連 SVG 線條一起放大，看起來像小圖硬放大。
+            // v1.89.0：小圖示的線條粗細跟旁邊文字的筆畫一致（黑體一般字重筆畫約字級的 8.5%），不隨圖示大小縮放
+            '.cwfm-panel .cwfm-keychip :not(.cwfm-keychip-icon) > svg *, .cwfm-panel .cwfm-keychip-bicon svg * { vector-effect: non-scaling-stroke; stroke-width: calc(var(--cwfm-fs-small) * 0.085); }',
+            '.cwfm-panel .cwfm-stepper-btn svg * { vector-effect: non-scaling-stroke; stroke-width: calc(var(--cwfm-fs-body) * 0.085); }',
+            '.cwfm-panel .cwfm-newbook-row label svg * { vector-effect: non-scaling-stroke; stroke-width: calc(var(--cwfm-fs-body) * 0.085); }', // 新書開啟時套用的類型圖示，同一規則
+            ':root { --cwfm-fs-title: 15px; --cwfm-fs-group: 13px; --cwfm-fs-body: 13px; --cwfm-fs-label: 13px; --cwfm-fs-small: 12px; --cwfm-fs-mini: 11px; }',
             '.cwfm-panel input[type="range"] {',
             '  width: 100%; -webkit-appearance: none; appearance: none;',
             '  background: transparent; height: 16px; margin: 8px 0;',
@@ -3208,14 +3182,14 @@
             '  border: none; box-shadow: 0 0 0 1px rgba(0,0,0,0.25), 0 1px 3px rgba(0,0,0,0.25);',
             '  cursor: pointer;',
             '}',
-            '.cwfm-value-input-wrap { display: flex; align-items: center; gap: 4px; color: var(--cwfm-text-secondary); font-size: 12px; flex-shrink: 0; }',
+            '.cwfm-value-input-wrap { display: flex; align-items: center; gap: 4px; color: var(--cwfm-text-secondary); font-size: var(--cwfm-fs-small); flex-shrink: 0; }',
             '.cwfm-value-input {',
             '  box-sizing: border-box; padding: 2px 4px;',
             '  background: var(--cwfm-surface-elevated); border: 1px solid var(--cwfm-border-light); color: var(--cwfm-text); border-radius: 4px;',
-            '  font-size: 12px; text-align: right; outline: none;',
+            '  font-size: var(--cwfm-fs-small); text-align: right; outline: none;',
             '}',
             // [cwfm] !important 確保 width: 4em 蓋過 .cwfm-panel input[type="number"] 的 width: 100%
-            '.cwfm-panel .cwfm-value-input { width: 4em !important; font-size: 12px !important; }',
+            '.cwfm-panel .cwfm-value-input { width: 4em !important; font-size: var(--cwfm-fs-small) !important; }',
             // [cwfm] 焦點樣式跟色塊旁的顏色輸入框統一同一套（內縮陰影
             // 模擬邊框），原本這裡完全沒設，就會露出瀏覽器原生的外框
             // 樣式，跟顏色輸入框的效果對不起來。
@@ -3252,7 +3226,7 @@
             '.cwfm-stepper-btn:hover { background: var(--cwfm-border-light); color: var(--cwfm-text); }',
             '.cwfm-panel .cwfm-stepper .cwfm-value-input { width: 3.4em !important; height: 100% !important; padding: 0 2px !important;',
             '  border: none !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important;',
-            '  text-align: center !important; font-size: 12px !important; color: var(--cwfm-text) !important; }',
+            '  text-align: center !important; font-size: var(--cwfm-fs-small) !important; color: var(--cwfm-text) !important; }',
             // 蓋掉瀏覽器原生的上下微調箭頭（WebKit 偽元素＋Firefox/標準 appearance），只留自訂的 − ＋
             '.cwfm-stepper .cwfm-value-input { -moz-appearance: textfield !important; appearance: textfield !important; }',
             '.cwfm-stepper .cwfm-value-input::-webkit-outer-spin-button,',
@@ -3351,9 +3325,10 @@
             '  outline: 2px solid var(--cwfm-accent); outline-offset: 2px;',
             '}',
             '.cwfm-panel select {',
-            '  width: 100%; box-sizing: border-box; padding: 5px 8px;',
+            // v1.89.0：上下留呼吸空間（原本貼著名稱與下面的說明）
+            '  width: 100%; box-sizing: border-box; padding: 5px 8px; margin: 4px 0 6px;',
             '  background: var(--cwfm-surface-elevated); border: 1px solid var(--cwfm-border-light); color: var(--cwfm-text); border-radius: 4px;',
-            '  font-size: 13px;',
+            '  font-size: var(--cwfm-fs-body);',
             '}',
             '.cwfm-close-btn {',
             '  flex: 0 0 auto; background: var(--cwfm-round-fill);',
@@ -3406,7 +3381,7 @@
             '}',
             '.cwfm-color-mode-tabs { display: flex; background: var(--cwfm-border-light); }',
             '.cwfm-color-mode-tab {',
-            '  padding: 4px 8px; font-size: 10px; font-weight: 600; letter-spacing: 0.02em;',
+            '  padding: 4px 8px; font-size: var(--cwfm-fs-mini);', // v1.89.0：拿掉粗體與字距（小字加粗、加字距看起來像被拉寬）
             '  color: var(--cwfm-text-secondary); background: none; border: none; cursor: pointer;',
             '  flex: 1; border-right: 1px solid var(--cwfm-border);',
             '}',
@@ -3418,8 +3393,8 @@
             '.cwfm-color-mode-tab:disabled { opacity: 0.4; cursor: not-allowed; }',
             '.cwfm-color-value-input {',
             '  border: none; background: var(--cwfm-surface-elevated); color: var(--cwfm-text);',
-            '  padding: 5px 8px; font-size: 12px; width: 100%; box-sizing: border-box;',
-            '  font-family: "Courier New", monospace; outline: none; text-align: center;',
+            '  padding: 5px 8px; font-size: var(--cwfm-fs-small); width: 100%; box-sizing: border-box;',
+            '  font-family: inherit; font-variant-numeric: tabular-nums; outline: none; text-align: center;', // v1.89.0：等寬字型的逗號與空格太寬，改一般字型＋數字等寬（數值變動時不跳）
             '}',
             // [cwfm] 聚焦高亮只框輸入框本身，不含上面的分頁選項列——原本
             // 用 :focus-within 放在最外層，連分頁列都被框住，範圍抓太大。
@@ -3595,6 +3570,83 @@
             '  display: none;',
             '}',
             '.cwfm-divider.cwfm-show { display: block; }',
+            // v1.89.0：觸控覆蓋放在整份樣式最後，才會蓋過後面才寫的同權重規則（選單、分頁、列間距…）
+            // v1.88.0：觸控目標至少 44×44（Apple HIG 44pt、Material 48dp）。外觀不變，用透明的 ::after 把可點範圍撐大。
+            '@media (pointer: coarse) {',
+            '  :root { --cwfm-fs-title: 20px; --cwfm-fs-group: 17px; --cwfm-fs-body: 17px; --cwfm-fs-label: 17px; --cwfm-fs-small: 15px; --cwfm-fs-mini: 13px; --cwfm-hit: 44px; }',
+            '  .cwfm-masonry-col { flex-basis: 360px; width: 360px; }', // 欄寬跟著字級放大（276 × 1.3），JS 的 MASONRY_COL_W 同值
+            '  .cwfm-stepper-btn, .cwfm-switch, .cwfm-group-title-collapsible, .cwfm-keychip, .cwfm-close-btn, .cwfm-confirm-cancel,',
+            '  .cwfm-toolbar button, .cwfm-toolbar-top button { position: relative; }',
+            '  .cwfm-switch::after, .cwfm-group-title-collapsible::after, .cwfm-keychip::after, .cwfm-close-btn::after, .cwfm-confirm-cancel::after,',
+            '  .cwfm-toolbar button::after, .cwfm-toolbar-top button::after {',
+            '    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);',
+            '    width: max(100%, var(--cwfm-hit)); height: max(100%, var(--cwfm-hit)); }',
+            // 控制項本身照 iOS 尺寸：開關 51×31、調整器高 34、滑桿把手 24
+            '  .cwfm-panel .cwfm-switch { width: 51px; height: 31px; }',
+            '  .cwfm-panel .cwfm-switch-track { border-radius: 16px; }',
+            '  .cwfm-panel .cwfm-switch-track::before { width: 27px; height: 27px; }',
+            '  .cwfm-panel .cwfm-switch input:checked + .cwfm-switch-track::before { transform: translateX(20px); }',
+            '  .cwfm-panel .cwfm-stepper { height: 34px; overflow: visible; }', // 要比後面原本的 .cwfm-stepper { overflow: hidden } 優先
+            '  .cwfm-panel .cwfm-stepper-btn { width: 34px; }',
+            '  .cwfm-panel .cwfm-stepper-btn:first-child { border-radius: 5px 0 0 5px; }',
+            '  .cwfm-panel .cwfm-stepper-btn:last-child { border-radius: 0 5px 5px 0; }',
+            '  .cwfm-panel .cwfm-stepper .cwfm-value-input { font-size: var(--cwfm-fs-body) !important; width: 3.6em !important; }',
+            '  .cwfm-panel input[type="range"] { height: 28px; }',
+            '  .cwfm-panel input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10.5px; }',
+            '  .cwfm-panel input[type="range"]::-webkit-slider-runnable-track { height: 3px; }',
+            '  .cwfm-panel input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; }',
+            '  .cwfm-panel .cwfm-keychip { padding: 6px 6px 6px 10px; }',
+            '  .cwfm-panel .cwfm-confirm-cancel, .cwfm-panel .cwfm-errlog-buttons button, .cwfm-panel .cwfm-btn-danger-outline { padding: 8px 14px; font-size: var(--cwfm-fs-small); }',
+            '  .cwfm-panel .cwfm-newbook-row label, .cwfm-panel .cwfm-prof-status-btn { line-height: 1.4; }',
+            '  .cwfm-panel select { min-height: var(--cwfm-hit); font-size: var(--cwfm-fs-body); }',
+            // v1.89.0：標籤（設定檔、配色、按鍵）與取色器分頁也是手指要點的：看得到的高度 40，可點範圍 44
+            '  .cwfm-panel .cwfm-keychip { min-height: 40px; box-sizing: border-box; }',
+            '  .cwfm-panel .cwfm-keychip-add { min-height: 40px; box-sizing: border-box; padding: 6px 12px; position: relative; }',
+            '  .cwfm-panel .cwfm-keychip-add::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); height: max(100%, var(--cwfm-hit)); }',
+            // 取色器：分頁 26、數值框 35，跟電腦（20：27）同比例，整數像素直接指定高度
+            '  .cwfm-panel .cwfm-color-mode-tab { position: relative; box-sizing: border-box; height: 26px; padding: 0 8px; line-height: 26px; font-size: var(--cwfm-fs-small); }',
+            '  .cwfm-panel .cwfm-color-value-input { box-sizing: border-box; height: 35px; padding: 0 8px; line-height: 35px; font-size: var(--cwfm-fs-small); }',
+            '  .cwfm-panel .cwfm-color-mode-tab::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); height: max(100%, var(--cwfm-hit)); }',
+            '  .cwfm-panel select { margin: 8px 0 10px; }',
+            // v1.89.0：間距跟著字階一起重訂（4px 為基本格；觸控照 iOS 設定頁：左右內縮 16、項目間 32、名稱與控制項 8、分組間 28）。
+            // 電腦維持原本的間距（字級只小改）。欄距、分組間距、面板邊距的 JS 常數（applyPanelAutoLayout）同值。
+            '  .cwfm-panel-header { padding: 8px 20px; margin-bottom: 16px; }',
+            '  .cwfm-fields-wrap { gap: 28px; padding: 0 20px 20px 20px; }',
+            '  .cwfm-group { margin-bottom: 28px; padding: 16px; }',
+            '  .cwfm-group-title { margin-bottom: 14px; }',
+            '  .cwfm-field:not(:last-child) { margin-bottom: 32px; }',
+            '  .cwfm-field:not(:last-child)::after { bottom: -16px; left: 0; right: 0; }',
+            '  .cwfm-panel label { margin: 16px 0 8px; }',
+            '  .cwfm-panel .cwfm-row, .cwfm-panel .cwfm-checkbox-row { gap: 16px; margin: 16px 0 8px; }',
+            '  .cwfm-panel .cwfm-row label, .cwfm-panel .cwfm-checkbox-row label { margin: 0; }',
+            '  .cwfm-panel .cwfm-field-hint { margin-top: 6px; line-height: 1.45; }',
+            '  .cwfm-subhead { margin: 20px 0 8px; }',
+            '  .cwfm-subhead-first { margin-top: 0; }',
+            '  .cwfm-keylist { gap: 10px; }',
+            '  .cwfm-keychip { gap: 6px; }',
+            '  .cwfm-prof-status { margin: 10px 0 4px; padding: 8px 8px 8px 12px; gap: 10px; }',
+            '  .cwfm-prof-restore { padding: 6px 12px; }',
+            '  .cwfm-newbook { margin-top: 16px; padding-top: 16px; }',
+            '  .cwfm-newbook-row { padding: 12px 0; }',
+            '  .cwfm-slider-row { gap: 12px; }',
+            '  .cwfm-panel input[type="range"] { margin: 6px 0; }',
+            '  .cwfm-about-row { gap: 16px; padding: 8px 0; }',
+            '  .cwfm-about-links { gap: 20px; padding-top: 10px; }',
+            '  .cwfm-errlog-head { padding: 12px 16px 10px; }',
+            '  .cwfm-errlog-body { padding: 12px 16px 14px; }',
+            '  .cwfm-errlog-buttons { gap: 10px; margin: 10px 0 6px; }',
+            '  .cwfm-color-row { gap: 10px; }',
+            '  .cwfm-color-control-wrap { gap: 12px; }',
+            '  .cwfm-confirm-box { padding: 24px; max-width: 420px; }',
+            '  .cwfm-confirm-buttons { gap: 12px; }',
+            '  .cwfm-panel .cwfm-group-collapse-triangle { border-left-width: 6px; border-right-width: 6px; border-top-width: 9px; }', // 跟 17px 標題等比（11px 時 5／7）
+            // 調整器 − 數值 ＋：− 只往左、＋ 只往右擴（中間是數字框），上下撐到 44
+            '  .cwfm-stepper-btn::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); height: var(--cwfm-hit); width: max(100%, var(--cwfm-hit)); }',
+            '  .cwfm-stepper-btn:first-child::after { right: 0; }',
+            '  .cwfm-stepper-btn:last-child::after { left: 0; }',
+            // − ＋ 長按：不選取文字、不跳長按選單（iOS 放大鏡會送 touchcancel，把連續加減打斷）
+            '  .cwfm-stepper, .cwfm-stepper-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }',
+            '}',
         ].join('\n');
         document.head.appendChild(style);
     }
@@ -4422,8 +4474,15 @@
         lamp: '<path d="M8 2h8l4 10H4L8 2Z"/><path d="M12 12v6"/><path d="M8 22v-2c0-1.1.9-2 2-2h4a2 2 0 0 1 2 2v2H8Z"/>',
         rotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     };
+    // v1.89.0：同一套圖示要「看起來一樣大、一樣置中」。墨水範圍（24 格、含線寬）實測：圖片 20×20 實心方框最重、
+    // 書本 22×20 開口形狀最輕、月亮 20×20、燈 18×22、杯子 21×21 但中心偏上 0.5 格。方的縮一點、開口或細長的放大一點
+    // （像字型裡 O 比 H 稍微凸出），杯子往下移半格。s＝尺寸倍數，dy＝往下移幾格（24 格）
+    const CWFM_CHIP_ICON_OPTICAL = { image: { s: 0.97 }, bookOpen: { s: 1.03 }, moon: { s: 1.04 }, coffee: { dy: 0.5 } };
     function cwfmChipIcon(name, size = 11) {
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="' + size + '" height="' + size + '" aria-hidden="true">' + CWFM_CHIP_ICON_PATHS[name] + '</svg>';
+        // v1.89.0：觸控時圖示跟字一起放大 CWFM_ICON_SCALE 倍；線寬維持 Lucide 的 2（24 格），畫出來約 1.2～1.5px，不會像小圖硬放大
+        const opt = CWFM_CHIP_ICON_OPTICAL[name] || {};
+        size = Math.round(size * CWFM_ICON_SCALE * (opt.s || 1));
+        return '<svg viewBox="0 ' + (-(opt.dy || 0)) + ' 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="' + size + '" height="' + size + '" aria-hidden="true">' + CWFM_CHIP_ICON_PATHS[name] + '</svg>';
     }
     function cwfmBuildChip(text, opts) {
         const chip = document.createElement('span');
@@ -6193,10 +6252,7 @@
         // 欄位都塞進這個容器，多欄排版（column-count）只套用在這個容器上。
         const fieldsWrap = document.createElement('div');
         fieldsWrap.className = 'cwfm-fields-wrap';
-        // v1.88.0：觸控裝置整個設定內容放大 CWFM_PANEL_ZOOM 倍（iPad 原生下拉選單約 17px，面板文字 12～13px，
-        // 選單比面板大；反過來把面板配合放大）。用 zoom 一次放大字級、列高、按鈕、滑桿把手，不逐條改 px。
-        // 標題列不放大（要跟 48px 工具列切齊）。排版計算（applyPanelAutoLayout）的寬高都乘上這個倍數。
-        if (CWFM_PANEL_ZOOM !== 1) fieldsWrap.style.zoom = String(CWFM_PANEL_ZOOM);
+        // v1.89.0：觸控放大改用字階變數（--cwfm-fs-*），不再用 zoom（見 CSS 字階那段）。
         // v1.78：標題列以下包一層會捲動的內容區，標題列固定不動
         const panelBody = document.createElement('div');
         panelBody.className = 'cwfm-panel-body';
@@ -8131,7 +8187,7 @@
         // 1. 欄數：整個放得下的最少欄數；放不下時用寬度允許的最多欄數、只上下捲動。
         // 2. 分組順序固定，一欄一欄往下排，換欄位置取「最高那一欄最矮」的切法。
         // 3. 分組歸屬沒變時不搬動 DOM（避免打斷使用者正在操作的滑桿、輸入框）。
-        const MASONRY_COL_W = 276, MASONRY_GAP = 24, MASONRY_PAD = 18, GROUP_GAP = 20;
+        const MASONRY_COL_W = CWFM_TOUCH_UI ? 360 : 276, MASONRY_GAP = CWFM_TOUCH_UI ? 28 : 24, MASONRY_PAD = CWFM_TOUCH_UI ? 20 : 18, GROUP_GAP = CWFM_TOUCH_UI ? 28 : 20; // 跟 CSS 同值（觸控見字階／間距那段）
         const allGroups = Array.from(fieldsWrap.children); // 建立順序＝顯示順序
         let lastLayoutSig = '';
         let layoutInProgress = false;
@@ -8143,11 +8199,9 @@
                 const availableHeight = window.innerHeight - 48 - headerHeight - MASONRY_PAD; // v1.79.1：面板在工具列（48px）下方
                 const maxPanelWidth = window.innerWidth - 40; // 左右安全間距
                 const maxColumnsByWidth = Math.max(1, Math.min(8,
-                    Math.floor((maxPanelWidth - (MASONRY_PAD * 2 - MASONRY_GAP) * CWFM_PANEL_ZOOM) / ((MASONRY_COL_W + MASONRY_GAP) * CWFM_PANEL_ZOOM))));
+                    Math.floor((maxPanelWidth - MASONRY_PAD * 2 + MASONRY_GAP) / (MASONRY_COL_W + MASONRY_GAP))));
                 // 分組寬度固定（欄寬），所以在目前位置直接量高度即可，不用先搬回單欄
-                // v1.88.0：觸控放大時分組在畫面上的高度＝offsetHeight × 倍數（zoom 套在 fieldsWrap 上）
-                const Z = CWFM_PANEL_ZOOM;
-                const heights = allGroups.map((g) => (g.offsetHeight + GROUP_GAP) * Z);
+                const heights = allGroups.map((g) => g.offsetHeight + GROUP_GAP);
                 // [cwfm] v1.78.1：棄用瀑布流，改回「順序固定、一欄一欄往下排」，但換欄
                 // 位置用最佳切法：給定欄數 k，找出讓最高那一欄最矮的切法（分組順序不變，
                 // 每欄是連續的一段）。最小可行高度用二分搜尋，再依序填滿切開。
@@ -8175,7 +8229,7 @@
                 let cols = null;
                 for (let k = 1; k <= maxColumnsByWidth; k++) {
                     cols = partition(k);
-                    if (Math.max(...cols.map((c) => c.h)) - GROUP_GAP * Z <= availableHeight) break;
+                    if (Math.max(...cols.map((c) => c.h)) - GROUP_GAP <= availableHeight) break;
                 }
                 const sig = cols.map((c) => c.items.join(',')).join('|');
                 if (sig !== lastLayoutSig) {
@@ -8189,7 +8243,7 @@
                     fieldsWrap.replaceChildren(...colEls);
                 }
                 const k = cols.length;
-                panel.style.width = Math.ceil((k * MASONRY_COL_W + (k - 1) * MASONRY_GAP + MASONRY_PAD * 2) * Z) + 'px';
+                panel.style.width = (k * MASONRY_COL_W + (k - 1) * MASONRY_GAP + MASONRY_PAD * 2) + 'px';
                 panel.style.maxWidth = 'calc(100vw - 20px)';
                 // [cwfm] 色塊寬度在欄寬排定之後才量（理由見原註解：旁邊
                 // HEX/RGB/HSV 元件的高度要等排版完成才是最終值）。
@@ -10858,6 +10912,7 @@
             p.textContent = t(st.body);
             count.textContent = (idx + 1) + ' / ' + steps.length;
             next.textContent = idx === steps.length - 1 ? t('tut_done') : t('tut_next');
+            skip.style.display = idx === steps.length - 1 ? 'none' : ''; // 最後一步只有〔確定〕
             // 打開面板、捲動後版面要等一下才是最終位置
             layout();
             setTimeout(layout, 260);
@@ -10877,12 +10932,14 @@
         function onKey(e) {
             // 教學在最上層：按鍵不傳給下面（不翻頁、不關面板）；Esc＝跳過、Enter＝下一步
             e.stopPropagation();
-            if (e.key === 'Escape') { e.preventDefault(); finish(); }
+            if (e.key === 'Escape') { e.preventDefault(); skipToEnd(); }
             else if (e.key === 'Enter') { e.preventDefault(); next.click(); }
             else if (e.key !== 'Tab') e.preventDefault();
         }
         next.addEventListener('click', () => { if (idx < steps.length - 1) { idx++; show(); } else finish(); });
-        skip.addEventListener('click', finish);
+        // v1.89.0：〔跳過〕不直接結束，跳到最後一步（告訴使用者隨時可以去「教學」分組重看）；在最後一步才結束（使用者定案）
+        function skipToEnd() { if (idx < steps.length - 1) { idx = steps.length - 1; show(); } else finish(); }
+        skip.addEventListener('click', skipToEnd);
         window.addEventListener('resize', onResize);
         document.addEventListener('keydown', onKey, true);
         show();
