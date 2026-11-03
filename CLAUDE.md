@@ -65,4 +65,6 @@
 - **④ 首次教學** `cwfmTutorial()`：三步（工具列自動隱藏→設定檔→顯示視覺提示），SVG mask 挖空＋框線＋說明卡（貼最後一個目標：下→上→旁邊→都放不下固定畫面底部）；〔跳過〕〔下一步〕〔確定〕、Esc／Enter；`settings.tutorialSeen`（`CWFM_TUT_VERSION`，升級使用者也看一次）；目標用 `data-cwfm-tut`。設定面板新分組「教學」（錯誤紀錄與關於之間）〔重新看教學〕＝`window.__cwfm.startTutorial()`。
 - **測試開關**（只給自動化測試）：sessionStorage `cwfm-no-tutorial`（擋自動教學）、`cwfm-test-legacy-defaults`（沿用 v1.87 預設讓舊測試點得到）；Docker 的 `test/reader/build.sh` 預設兩個都設，測試裡先設 `cwfm-tut-test`／`cwfm-v188-test` 就不設。新測試 `test/reader/ft188.py`；ft187 改成動畫 AUTO。
 - **v1.88.1**：iOS 15 Safari 在 `zoom` 裡的 `getBoundingClientRect()` 回報沒乘倍數的值（教學框與放大版滑桿偏左上、變小，iPad 實機回報）。新增 `cwfmVisRect(el)`：用 gBCR 高度 ÷ offsetHeight 判斷，比例 ≈1 時座標乘回倍數（`window.__cwfm.visRectFix()` 看判斷結果）；教學與放大版滑桿改用它。無頭瀏覽器都是新版行為，用改寫 `getBoundingClientRect` 的模擬驗證過。
+- **v1.88.2**：教學加第 4 步（「隨時可以重看」，指「教學」分組）；教學期間只展開設定檔、翻頁設定、教學三組（`CWFM_TUT_OPEN_GROUPS`），結束還原使用者原本的展開／收合（只改畫面、不存檔）。`CWFM_TUT_VERSION` 不加（目前只有使用者自己在測）。
+- **偶發錯誤（引擎）**：`Cannot destructure property 'style' of 't2'`，堆疊在 foliate paginator `columnize` → `document.documentElement` 為 null（render 時 iframe 文件已經不在）；目前只在測試的 `reload()`／並行時出現。
 - **待使用者實機確認（iPad）**：長按滑桿與 − ＋ 還會不會跳放大鏡、原生滑桿有沒有被擋住不跟著手指跳、1.3 倍大小、觸控目標、教學在 iPad 上的位置。

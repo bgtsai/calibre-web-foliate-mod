@@ -23,6 +23,7 @@
             tut_skip: '跳過', tut_next: '下一步', tut_done: '確定',
             tut_s1_title: '工具列會自動隱藏', tut_s1_body: '閱讀一段時間沒有動作，上下的工具列會收起來。想叫回來時，點一下畫面的上邊緣或下邊緣（滑鼠移過去也可以）。',
             tut_s2_title: '設定檔', tut_s2_body: '齒輪打開設定。內建「文字書」「圖片書」兩組設定，新書打開時依類型自動套用；調整後會存成你自己的設定檔，都在這一區管理。',
+            tut_s4_title: '隨時可以重看', tut_s4_body: '想再看一次這些說明，打開設定的「教學」分組，按〔重新看教學〕就可以。',
             tut_s3_title: '翻頁點擊區', tut_s3_body: '點畫面左右兩側就能翻頁，這個區域預設看不到。想看到點擊範圍，打開這裡的「顯示視覺提示」。',
             field_letter_spacing: '\u5B57\u8DDD',
             field_line_spacing: '\u884C\u8DDD',
@@ -383,6 +384,7 @@
             tut_skip: 'Skip', tut_next: 'Next', tut_done: 'OK',
             tut_s1_title: 'The toolbars hide automatically', tut_s1_body: 'After a while without activity, the top and bottom toolbars slide away. To bring them back, tap the top or bottom edge of the screen (or move the mouse there).',
             tut_s2_title: 'Profiles', tut_s2_body: 'The gear opens the settings. The built-in "Text" and "Image" profiles are applied to new books by type; your adjustments are saved as your own profiles, all managed here.',
+            tut_s4_title: 'Replay anytime', tut_s4_body: 'To see these tips again, open the "Tutorial" group in the settings and press "Replay tutorial".',
             tut_s3_title: 'Page-turn tap zones', tut_s3_body: 'Tap the left or right side of the screen to turn pages. These zones are invisible by default; turn on "Show visual hint" here to see them.',
             field_letter_spacing: 'Letter Spacing',
             field_line_spacing: 'Line Spacing',
@@ -919,7 +921,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.88.1', '2026-11-03'];
+    const CWFM_RELEASE = ['1.88.2', '2026-11-03'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -8054,6 +8056,7 @@
         // 「關於」預設收起，按鈕藏在裡面找不到；而且這是操作功能，不是版本資訊（使用者定案）
         {
             beginGroup(t('group_tutorial'), false);
+            panelTarget.parentNode.dataset.cwfmTut = 'tutorial'; // 教學第 4 步指這一組
             const f = document.createElement('div');
             f.className = 'cwfm-field';
             const row = document.createElement('div');
@@ -10763,15 +10766,27 @@
                         const g = settingsPanel?.querySelector('[data-cwfm-tut="profile"]'); g?.scrollIntoView({ block: 'start' }); },
               targets() { return [document.querySelector('[data-cwfm-tut="gear"]'), settingsPanel?.querySelector('[data-cwfm-tut="profile"]')].filter(Boolean); } },
             { title: 'tut_s3_title', body: 'tut_s3_body',
-              enter() {
-                  const g = settingsPanel?.querySelector('[data-cwfm-tut="pageturn"]');
-                  // 分組被收起來時暫時展開給使用者看（只改畫面，不改收合紀錄）
-                  const body = g?.querySelector('.cwfm-group-body');
-                  if (body && body.style.display === 'none') { body.style.display = ''; g.querySelector('.cwfm-group-collapse-triangle')?.classList.remove('collapsed'); settingsPanel.cwfmRelayout?.(); }
-                  settingsPanel?.querySelector('[data-cwfm-tut="tapvis"]')?.scrollIntoView({ block: 'center' });
-              },
+              enter() { settingsPanel?.querySelector('[data-cwfm-tut="tapvis"]')?.scrollIntoView({ block: 'center' }); },
               targets() { return [settingsPanel?.querySelector('[data-cwfm-tut="tapvis"]')].filter(Boolean); } },
+            { title: 'tut_s4_title', body: 'tut_s4_body',
+              enter() { settingsPanel?.querySelector('[data-cwfm-tut="tutorial"]')?.scrollIntoView({ block: 'center' }); },
+              targets() { return [settingsPanel?.querySelector('[data-cwfm-tut="tutorial"]')].filter(Boolean); } },
         ];
+        // v1.88.2：教學期間設定面板只展開教學會指到的三組（設定檔、翻頁設定、教學），其他收起，面板比較短；
+        // 結束時還原使用者原本的展開／收合（只改畫面，收合紀錄不動、不存檔）
+        const CWFM_TUT_OPEN_GROUPS = ['profile', 'pageturn', 'tutorial'];
+        const groupVisual = (g, collapsed) => {
+            const body = g.querySelector(':scope > .cwfm-group-body');
+            if (!body) return;
+            body.style.display = collapsed ? 'none' : '';
+            g.querySelector(':scope > .cwfm-group-title .cwfm-group-collapse-triangle')?.classList.toggle('collapsed', collapsed);
+            const head = g.querySelector(':scope > .cwfm-group-title');
+            if (head) head.style.marginBottom = collapsed ? '0' : '';
+        };
+        const savedGroups = [...(settingsPanel?.querySelectorAll('.cwfm-group') || [])]
+            .map((g) => ({ g, collapsed: g.querySelector(':scope > .cwfm-group-body')?.style.display === 'none' }));
+        savedGroups.forEach(({ g }) => groupVisual(g, !CWFM_TUT_OPEN_GROUPS.includes(g.dataset.cwfmTut)));
+        try { settingsPanel?.cwfmRelayout?.(); } catch (e) { console.error('[cwfm:tut] relayout', e); }
         let idx = 0;
         const root = document.createElement('div');
         root.className = 'cwfm-tut' + (CWFM_TOUCH_UI ? ' cwfm-tut-touch' : '');
@@ -10852,6 +10867,8 @@
             window.removeEventListener('resize', onResize);
             document.removeEventListener('keydown', onKey, true);
             root.remove();
+            savedGroups.forEach(({ g, collapsed }) => groupVisual(g, collapsed));
+            try { settingsPanel?.cwfmRelayout?.(); } catch (e) { console.error('[cwfm:tut] relayout', e); }
             try { const s = S(); if (s) { s.tutorialSeen = CWFM_TUT_VERSION; saveSettings(s); } } catch (e) { console.error('[cwfm:tut] save', e); }
             if (openedPanel) closeAllPanels();
             else try { cwfmScheduleAutoHide(); } catch (e) { /* 工具列還沒建好 */ }
