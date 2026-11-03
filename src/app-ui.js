@@ -755,6 +755,24 @@
     const CWFM_TOUCH_UI = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
     // v1.88.0：觸控裝置設定面板內容的放大倍數（17 ÷ 13 ≈ 1.3：iOS 原生選單字級 ÷ 面板控制項字級）；電腦不放大（使用者定案）
     const CWFM_PANEL_ZOOM = CWFM_TOUCH_UI ? 1.3 : 1;
+    // v1.88.1：zoom 範圍內元素在畫面上的位置。新版瀏覽器的 getBoundingClientRect() 回報放大後的值；
+    // iOS 15 Safari（舊版 WebKit）回報沒乘倍數的值（相對視窗原點縮成 1/倍數），教學框與放大版滑桿因此偏左上、變小（iPad 實機回報）。
+    // 用同一個元素的 gBCR 高度 ÷ offsetHeight 判斷是哪一種：≈ 倍數＝新版不用改；≈ 1＝舊版，座標乘回倍數。
+    let cwfmZoomRectFix = null; // null＝還沒量到；1＝不用改；倍數＝要乘
+    function cwfmVisRect(el) {
+        const r = el.getBoundingClientRect();
+        if (CWFM_PANEL_ZOOM === 1 || !el.closest || !el.closest('.cwfm-fields-wrap')) return r;
+        if (cwfmZoomRectFix === null) {
+            const h = el.offsetHeight;
+            if (h > 0 && r.height > 0) cwfmZoomRectFix = Math.abs(r.height / h - CWFM_PANEL_ZOOM) < Math.abs(r.height / h - 1) ? 1 : CWFM_PANEL_ZOOM;
+            else return r;
+        }
+        const f = cwfmZoomRectFix;
+        if (f === 1) return r;
+        const left = r.left * f, top = r.top * f, width = r.width * f, height = r.height * f;
+        return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };
+    }
+    window.__cwfm.visRectFix = () => cwfmZoomRectFix;
     const INITIAL_POSITION = "__INITIAL_POSITION__";
     // v1.79：這本書的書籤與跳轉紀錄（Tampermonkey＝GM 的 cwfm-bookdata-<書號>；Docker＝開機段落讀 localStorage）。
     // 外層沒有替換（舊版 Docker 建置）時會是原本的字串，當作沒有資料。
@@ -901,7 +919,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.88.0', '2026-11-03'];
+    const CWFM_RELEASE = ['1.88.1', '2026-11-03'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -6537,7 +6555,7 @@
             let k = 1;
             for (const c of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) { k = c; if (c * minPx >= CWFM_MAG_MIN_TICK_PX) break; }
 
-            const r = slider.getBoundingClientRect();
+            const r = cwfmVisRect(slider); // v1.88.1：iOS 15 在 zoom 裡回報沒乘倍數的位置
             const H = 64;
             const top = Math.round(r.top + r.height / 2 - H / 2);
             const box = document.createElement('div');
@@ -10781,7 +10799,7 @@
         function layout() {
             const st = steps[idx];
             const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-            const rects = st.targets().map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+            const rects = st.targets().map((el) => cwfmVisRect(el)).filter((r) => r.width > 0 && r.height > 0)
                 .map((r) => ({ x: Math.max(0, r.left - CWFM_TUT_PAD_PX), y: Math.max(0, r.top - CWFM_TUT_PAD_PX),
                                w: Math.min(vw, r.right + CWFM_TUT_PAD_PX) - Math.max(0, r.left - CWFM_TUT_PAD_PX),
                                h: Math.min(vh, r.bottom + CWFM_TUT_PAD_PX) - Math.max(0, r.top - CWFM_TUT_PAD_PX) }));
