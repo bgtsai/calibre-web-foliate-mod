@@ -18,6 +18,12 @@
             group_reading_behavior: '閱讀紀錄',
             field_prefer_original_text_color: '\u512a\u5148\u5957\u7528\u66f8\u7c4d\u539f\u59cb\u6587\u5b57\u6a23\u5f0f\uff08\u4e0d\u5f37\u5236\u8986\u84cb\u6587\u5b57\u984f\u8272\uff09',
             field_font_size: '\u5B57\u7D1A',
+            mag_default: '\u9810\u8A2D',
+            group_tutorial: '教學', tut_group_desc: '再看一次首次使用的操作提示', tut_replay: '重新看教學',
+            tut_skip: '跳過', tut_next: '下一步', tut_done: '確定',
+            tut_s1_title: '工具列會自動隱藏', tut_s1_body: '閱讀一段時間沒有動作，上下的工具列會收起來。想叫回來時，點一下畫面的上邊緣或下邊緣（滑鼠移過去也可以）。',
+            tut_s2_title: '設定檔', tut_s2_body: '齒輪打開設定。內建「文字書」「圖片書」兩組設定，新書打開時依類型自動套用；調整後會存成你自己的設定檔，都在這一區管理。',
+            tut_s3_title: '翻頁點擊區', tut_s3_body: '點畫面左右兩側就能翻頁，這個區域預設看不到。想看到點擊範圍，打開這裡的「顯示視覺提示」。',
             field_letter_spacing: '\u5B57\u8DDD',
             field_line_spacing: '\u884C\u8DDD',
             field_justify: '\u5169\u7AEF\u5C0D\u9F4A',
@@ -372,6 +378,12 @@
             group_reading_behavior: 'Reading Records',
             field_prefer_original_text_color: 'Prefer the books original text style (do not force-override text color)',
             field_font_size: 'Font Size',
+            mag_default: 'Default',
+            group_tutorial: 'Tutorial', tut_group_desc: 'Show the first-run tips again', tut_replay: 'Replay tutorial',
+            tut_skip: 'Skip', tut_next: 'Next', tut_done: 'OK',
+            tut_s1_title: 'The toolbars hide automatically', tut_s1_body: 'After a while without activity, the top and bottom toolbars slide away. To bring them back, tap the top or bottom edge of the screen (or move the mouse there).',
+            tut_s2_title: 'Profiles', tut_s2_body: 'The gear opens the settings. The built-in "Text" and "Image" profiles are applied to new books by type; your adjustments are saved as your own profiles, all managed here.',
+            tut_s3_title: 'Page-turn tap zones', tut_s3_body: 'Tap the left or right side of the screen to turn pages. These zones are invisible by default; turn on "Show visual hint" here to see them.',
             field_letter_spacing: 'Letter Spacing',
             field_line_spacing: 'Line Spacing',
             field_justify: 'Justify',
@@ -741,6 +753,8 @@
     const INITIAL_SETTINGS = "__INITIAL_SETTINGS__";
     // v1.80：觸控為主的裝置（手機、平板）。用主要指標判斷，不看瀏覽器識別字串（iPad 預設偽裝成 Mac）。
     const CWFM_TOUCH_UI = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+    // v1.88.0：觸控裝置設定面板內容的放大倍數（17 ÷ 13 ≈ 1.3：iOS 原生選單字級 ÷ 面板控制項字級）；電腦不放大（使用者定案）
+    const CWFM_PANEL_ZOOM = CWFM_TOUCH_UI ? 1.3 : 1;
     const INITIAL_POSITION = "__INITIAL_POSITION__";
     // v1.79：這本書的書籤與跳轉紀錄（Tampermonkey＝GM 的 cwfm-bookdata-<書號>；Docker＝開機段落讀 localStorage）。
     // 外層沒有替換（舊版 Docker 建置）時會是原本的字串，當作沒有資料。
@@ -887,7 +901,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.87.1', '2026-10-29'];
+    const CWFM_RELEASE = ['1.88.0', '2026-11-03'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -3067,6 +3081,82 @@
             // 相權，先求真的有效果。
             '.cwfm-slider-row { display: flex; align-items: center; gap: 8px; }',
             '.cwfm-slider-row input[type="range"] { flex: 1 1 0; min-width: 0; }',
+            // v1.88.0：長按滑桿會跳出 iOS 文字放大鏡／選取選單——滑桿那列關掉選取與長按選單；
+            // 觸控時由放大版滑桿處理拖動，所以滑桿本身 touch-action:none（不讓瀏覽器拿去捲動或原生拖動）
+            '.cwfm-slider-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }',
+            '.cwfm-slider-row input[type="range"] { touch-action: none; }',
+            // v1.88.0：按住滑桿時整個設定面板降到 5%，看得到後面的排版
+            '.cwfm-settings-panel.cwfm-panel-peek { opacity: 0.05 !important; transition: opacity 0.12s; }',
+            // v1.88.0：觸控放大版滑桿（刻度尺），掛在 body，不跟著面板變透明
+            '.cwfm-mag { position: fixed; z-index: 2147483600; height: 64px; box-sizing: border-box; border-radius: 12px;',
+            '  background: var(--cwfm-surface); box-shadow: 0 6px 24px rgba(0,0,0,0.35), 0 0 0 1px var(--cwfm-shadow-ring-strong);',
+            '  opacity: 0; transform: scale(0.96); transition: opacity 0.15s, transform 0.15s; pointer-events: none;',
+            '  -webkit-user-select: none; user-select: none; overflow: hidden; }',
+            '.cwfm-mag.cwfm-mag-show { opacity: 1; transform: none; }',
+            '.cwfm-mag svg { position: absolute; left: 0; top: 0; display: block; }',
+            '.cwfm-mag-tick { stroke: var(--cwfm-text-secondary); stroke-width: 1; }',
+            '.cwfm-mag-tick.cwfm-mag-major { stroke: var(--cwfm-text); stroke-width: 2; }',
+            '.cwfm-mag-lab { position: absolute; bottom: 4px; font-size: 12px; line-height: 14px; white-space: nowrap; transform: translateX(-50%); color: var(--cwfm-text-secondary); }',
+            '.cwfm-mag-lab.cwfm-mag-def { color: var(--cwfm-accent); font-weight: 700; }',
+            '.cwfm-mag-defmark { position: absolute; top: 6px; width: 0; height: 0; transform: translateX(-50%);',
+            '  border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--cwfm-accent); }',
+            '.cwfm-mag-needle { position: absolute; top: 6px; bottom: 20px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--cwfm-accent); }',
+            '.cwfm-mag-bubble { position: fixed; z-index: 2147483601; transform: translateX(-50%); padding: 6px 12px; border-radius: 10px;',
+            '  background: var(--cwfm-surface); color: var(--cwfm-text); text-align: center; white-space: nowrap; line-height: 1.3; pointer-events: none;',
+            '  box-shadow: 0 4px 16px rgba(0,0,0,0.3), 0 0 0 1px var(--cwfm-shadow-ring-strong); opacity: 0; transition: opacity 0.15s; }',
+            '.cwfm-mag-bubble.cwfm-mag-show { opacity: 1; }',
+            '.cwfm-mag-bubble small { display: block; font-size: 12px; color: var(--cwfm-text-secondary); }',
+            // v1.88.0：首次教學。遮罩（SVG mask 挖空）＋框線＋說明卡；層級在面板、對話框之上
+            '.cwfm-tut { position: fixed; inset: 0; z-index: 2147483500; font-family: sans-serif; }',
+            '.cwfm-tut-shade { position: absolute; left: 0; top: 0; display: block; }',
+            '.cwfm-tut-dim { fill: rgba(0,0,0,0.6); }',
+            '.cwfm-tut-ring { fill: none; stroke: var(--cwfm-accent); stroke-width: 2; }',
+            '.cwfm-tut-card { position: absolute; box-sizing: border-box; width: min(340px, calc(100vw - 16px)); padding: 14px 16px 12px; border-radius: 12px;',
+            '  background: var(--cwfm-bg); color: var(--cwfm-text); box-shadow: 0 6px 24px rgba(0,0,0,0.4), 0 0 0 1px var(--cwfm-shadow-ring-strong); }',
+            '.cwfm-tut-arrow { position: absolute; width: 14px; height: 14px; background: var(--cwfm-bg); transform: translate(-50%, -50%) rotate(45deg); }',
+            '.cwfm-tut-arrow[data-side="none"] { display: none; }',
+            '.cwfm-tut-arrow[data-side="top"] { top: 0; box-shadow: -1px -1px 0 0 var(--cwfm-shadow-ring-strong); }',
+            '.cwfm-tut-arrow[data-side="bottom"] { top: 100%; box-shadow: 1px 1px 0 0 var(--cwfm-shadow-ring-strong); }',
+            '.cwfm-tut-arrow[data-side="left"] { left: 0; box-shadow: -1px 1px 0 0 var(--cwfm-shadow-ring-strong); }',
+            '.cwfm-tut-arrow[data-side="right"] { left: 100%; box-shadow: 1px -1px 0 0 var(--cwfm-shadow-ring-strong); }',
+            '.cwfm-tut-title { position: relative; font-size: 16px; font-weight: 700; line-height: 22px; margin-bottom: 6px; }',
+            '.cwfm-tut-body { position: relative; font-size: 14px; line-height: 1.6; color: var(--cwfm-text); }',
+            '.cwfm-tut-foot { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 12px; }',
+            '.cwfm-tut-count { font-size: 12px; color: var(--cwfm-text-secondary); margin-right: auto; }',
+            '.cwfm-tut-foot button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 6px; cursor: pointer; }',
+            '.cwfm-tut-skip { background: none; border: 1px solid var(--cwfm-border); color: var(--cwfm-text-secondary); }',
+            '.cwfm-tut-next { background: var(--cwfm-accent); border: 1px solid var(--cwfm-accent); color: #fff; }',
+            // 觸控裝置跟設定面板一樣放大約 1.3 倍
+            '.cwfm-tut-touch .cwfm-tut-card { width: min(420px, calc(100vw - 16px)); padding: 18px 20px 16px; }',
+            '.cwfm-tut-touch .cwfm-tut-title { font-size: 20px; line-height: 28px; }',
+            '.cwfm-tut-touch .cwfm-tut-body { font-size: 18px; }',
+            '.cwfm-tut-touch .cwfm-tut-count { font-size: 15px; }',
+            '.cwfm-tut-touch .cwfm-tut-foot button { font-size: 17px; padding: 10px 18px; }',
+            '.cwfm-mag-bubble b { font-size: 20px; }',
+            '@media (prefers-reduced-motion: reduce) { .cwfm-mag { transform: none; transition: opacity 0.15s; } }',
+            // v1.88.0：觸控目標至少 44×44（Apple HIG 44pt、Material 48dp）。外觀不變，用透明的 ::after 把可點範圍撐大。
+            // 設定內容被放大 CWFM_PANEL_ZOOM 倍，裡面的 44px 要寫成 44 ÷ 1.3 ≈ 34px（--cwfm-hit），工具列與標題列不放大、照寫 44px。
+            '@media (pointer: coarse) {',
+            '  :root { --cwfm-hit: 44px; }',
+            '  .cwfm-fields-wrap { --cwfm-hit: 34px; }',
+            '  .cwfm-stepper-btn, .cwfm-switch, .cwfm-group-title-collapsible, .cwfm-keychip, .cwfm-close-btn, .cwfm-confirm-cancel,',
+            '  .cwfm-toolbar button, .cwfm-toolbar-top button { position: relative; }',
+            '  .cwfm-switch::after, .cwfm-group-title-collapsible::after, .cwfm-keychip::after, .cwfm-close-btn::after, .cwfm-confirm-cancel::after,',
+            '  .cwfm-toolbar button::after, .cwfm-toolbar-top button::after {',
+            '    content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);',
+            '    width: max(100%, var(--cwfm-hit)); height: max(100%, var(--cwfm-hit)); }',
+            // 調整器 − 數值 ＋：− 只往左、＋ 只往右擴（中間是數字框），上下撐到 44；外框改成不裁切，按鈕自己帶圓角
+            '  .cwfm-panel .cwfm-stepper { overflow: visible; }', // 要比後面原本的 .cwfm-stepper { overflow: hidden } 優先
+            '  .cwfm-panel .cwfm-stepper-btn:first-child { border-radius: 5px 0 0 5px; }',
+            '  .cwfm-panel .cwfm-stepper-btn:last-child { border-radius: 0 5px 5px 0; }',
+            '  .cwfm-stepper-btn::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); height: var(--cwfm-hit); width: max(100%, var(--cwfm-hit)); }',
+            '  .cwfm-stepper-btn:first-child::after { right: 0; }',
+            '  .cwfm-stepper-btn:last-child::after { left: 0; }',
+            // 下拉選單不能加 ::after（替換元素），直接把高度撐到 44
+            '  .cwfm-panel select { min-height: var(--cwfm-hit); }',
+            // − ＋ 長按：不選取文字、不跳長按選單（iOS 放大鏡會送 touchcancel，把連續加減打斷）
+            '  .cwfm-stepper, .cwfm-stepper-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }',
+            '}',
             '.cwfm-panel input[type="range"] {',
             '  width: 100%; -webkit-appearance: none; appearance: none;',
             '  background: transparent; height: 16px; margin: 8px 0;',
@@ -4452,15 +4542,21 @@
     const CWFM_IMAGE_PROFILE_OVERRIDES = {
         flow: 'paginated', horizontalSizeMode: 'margin', verticalSizeMode: 'margin',
         leftRightPadding: 0, topBottomPadding: 0, columnGapPx: 0,
-        pageFlipAnimColor: '#000000',
+        // v1.88.0：翻頁動畫顏色改回 AUTO（v1.87 的 #000000 撤回，使用者定案）
         ...CWFM_EARLY_BUILTIN.image,
     };
+    // v1.88.0：文字書與圖片書共同的內建值——工具列自動隱藏開、點擊區不顯示視覺提示
+    // （原本 03 第 ⑰ 節「點擊區要顯示出來才知道有這功能」改由首次教學說明，使用者定案）
+    // 自動化測試用：sessionStorage 的 cwfm-test-legacy-defaults 讓 v1.88 以前寫的測試沿用舊預設（工具列不自動隱藏、分組展開），
+    // 不然那些測試點不到收起來的工具列與分組；新測試不設這個值
+    let CWFM_TEST_LEGACY = false; try { CWFM_TEST_LEGACY = sessionStorage.getItem('cwfm-test-legacy-defaults') === '1'; } catch (e) { /* 無痕等 */ }
+    const CWFM_BUILTIN_COMMON = CWFM_TEST_LEGACY ? {} : { autoHideToolbar: true, tapZoneVisible: false };
     const CWFM_BUILTIN_REFS = ['builtin:text', 'builtin:image'];
     // 內建設定檔的完整內容（每次重算：首次預設與圖片書欄數依螢幕大小，跟第一次使用時的算法一致）
     function cwfmBuiltinProfileValues(id) {
         const base = { ...DEFAULT_SETTINGS, ...cwfmFirstRunDefaults() };
         cwfmMigrateColorSettings(base, null); // 初始配色＝跟隨系統（跟第一次使用一樣）
-        Object.assign(base, CWFM_EARLY_BUILTIN.text);
+        Object.assign(base, CWFM_EARLY_BUILTIN.text, CWFM_BUILTIN_COMMON);
         if (id === 'image') Object.assign(base, CWFM_IMAGE_PROFILE_OVERRIDES, { maxColumnCount: cwfmImageDefaultCols() });
         return cwfmThemeSnapshot(base);
     }
@@ -5505,6 +5601,8 @@
 
 
     function applySettings(settings) {
+        // v1.88.0：套用次數（給測試數「拖動中停頓才重排」用）
+        window.__cwfm.applyCount = (window.__cwfm.applyCount || 0) + 1;
         cwfmNewCorr('SET');
         cwfmDiag('APPLY-SETTINGS', 'flow=' + settings?.flow + ' maxColumnCount=' + settings?.maxColumnCount + ' preciseAnchorAlign=' + settings?.preciseAnchorAlign
             + ' verticalSizeMode=' + settings?.verticalSizeMode + ' targetContentHeightPx=' + settings?.targetContentHeightPx + ' from=' + cwfmStack() + ' || ' + cwfmSnap());
@@ -6075,6 +6173,10 @@
         // 欄位都塞進這個容器，多欄排版（column-count）只套用在這個容器上。
         const fieldsWrap = document.createElement('div');
         fieldsWrap.className = 'cwfm-fields-wrap';
+        // v1.88.0：觸控裝置整個設定內容放大 CWFM_PANEL_ZOOM 倍（iPad 原生下拉選單約 17px，面板文字 12～13px，
+        // 選單比面板大；反過來把面板配合放大）。用 zoom 一次放大字級、列高、按鈕、滑桿把手，不逐條改 px。
+        // 標題列不放大（要跟 48px 工具列切齊）。排版計算（applyPanelAutoLayout）的寬高都乘上這個倍數。
+        if (CWFM_PANEL_ZOOM !== 1) fieldsWrap.style.zoom = String(CWFM_PANEL_ZOOM);
         // v1.78：標題列以下包一層會捲動的內容區，標題列固定不動
         const panelBody = document.createElement('div');
         panelBody.className = 'cwfm-panel-body';
@@ -6087,7 +6189,9 @@
         let panelTarget = fieldsWrap; // add*Field() 系列函式改成往這裡塞
         // v1.82：每個控制項登記一個「從 settings 重新讀值」的函式，套用設定檔後一起呼叫
         const panelRefreshers = [];
-        function beginGroup(title, defaultCollapsed = false) {
+        // v1.88.0：沒有收合紀錄的分組預設收合，只有「設定檔」「翻頁設定」「教學」預設展開（使用者定案）；
+        // 收合狀態是全域、不進設定檔，有紀錄的分組照紀錄
+        function beginGroup(title, defaultCollapsed = !CWFM_TEST_LEGACY) {
             const group = document.createElement('div');
             group.className = 'cwfm-group';
             // [cwfm] 標題列做成可點擊的收合開關——左側一個三角形圖示，
@@ -6121,7 +6225,7 @@
                 triangle.classList.toggle('collapsed', isCollapsed);
                 heading.style.marginBottom = isCollapsed ? '0' : '';
             }
-            // v1.81.0：沒有記錄過的分組用 defaultCollapsed（「關於」預設收起）
+            // v1.81.0：沒有記錄過的分組用 defaultCollapsed
             const st = settings.groupCollapsedState;
             const collapsed = st && Object.prototype.hasOwnProperty.call(st, title) ? !!st[title] : defaultCollapsed;
             applyCollapsedVisual(collapsed);
@@ -6143,7 +6247,8 @@
         // 核心機制（存/套用/刪除）確認邏輯沒問題之後，再回頭處理介面
         // 分區、群組這類排版問題——跟使用者討論過，故意先分開，避免
         // 機制邏輯的問題跟排版調整的問題混在一起，難以分辨是哪邊出錯。
-        beginGroup(t('group_theme'));
+        beginGroup(t('group_theme'), false);
+        panelTarget.parentNode.dataset.cwfmTut = 'profile'; // v1.88.0：首次教學第 2 步指這一組
         (function buildThemeUI() {
             const field = document.createElement('div');
             field.className = 'cwfm-field';
@@ -6395,8 +6500,131 @@
             return labelText + (CWFM_LOCALE === 'zh' ? '' : ' ') + '(' + unitSuffix + ')';
         }
 
-        // v1.86.0：滑桿拖動中重新排版的最短間隔 (ms)；觸控裝置（iPad 等）排一次比較久，間隔拉長
-        const CWFM_SLIDER_APPLY_MS = CWFM_TOUCH_UI ? 250 : 120;
+        // v1.88.0：拖動中手指／滑鼠停住多久 (ms) 才重排一次（取代 v1.86 的限頻：限頻在一直拖時仍每 250ms 排一次，
+        // 排版期間滑桿卡住；改成停頓才排，一直拖就只動數字）
+        const CWFM_SLIDER_PAUSE_MS = 280;
+        // 放大版滑桿：每格目標距離 (px)；兩側空間不夠放下「目前值到兩端」時該側自動縮小
+        const CWFM_MAG_STEP_PX = 12;
+        // 刻度最小間距 (px)：每格比這個小時改成每 N 格畫一條，避免密成一片
+        const CWFM_MAG_MIN_TICK_PX = 6;
+        // 放大版滑桿左右離視窗邊的距離 (px)：外框 16 + 刻度內縮 20
+        const CWFM_MAG_GUTTER_PX = 16, CWFM_MAG_INSET_PX = 20;
+
+        // 按住滑桿時整個設定面板變透明（滑鼠、觸控都一樣）
+        function cwfmPanelPeek(on) {
+            const p = document.querySelector('.cwfm-settings-panel');
+            if (p) p.classList.toggle('cwfm-panel-peek', !!on);
+        }
+
+        // v1.88.0：觸控按下滑桿時彈出的放大版（刻度尺）。數值只看手指水平位移（相對拖動），
+        // 按下那刻值不變；把手（指針）對準手指 x。改值用原本滑桿的 input／change 事件，套用與存檔邏輯不重寫。
+        function cwfmSliderMagnify(slider, e, titleText, defVal) {
+            const min = parseFloat(slider.min), max = parseFloat(slider.max), step = parseFloat(slider.step);
+            const dec = (String(slider.step).split('.')[1] || '').length;
+            const n = Math.max(1, Math.round((max - min) / step));
+            const i0 = Math.min(n, Math.max(0, Math.round((parseFloat(slider.value) - min) / step)));
+            const vw = document.documentElement.clientWidth;
+            const boxL = CWFM_MAG_GUTTER_PX, boxW = vw - 2 * CWFM_MAG_GUTTER_PX;
+            const left = boxL + CWFM_MAG_INSET_PX, right = boxL + boxW - CWFM_MAG_INSET_PX;
+            const startX = e.clientX;
+            const x0 = Math.min(right, Math.max(left, startX));
+            // 兩側各自的每格距離：放得下就 12px，放不下就縮到剛好放得下兩端（不放手也拖得到）
+            const pxL = i0 > 0 ? Math.min(CWFM_MAG_STEP_PX, (x0 - left) / i0) : CWFM_MAG_STEP_PX;
+            const pxR = n - i0 > 0 ? Math.min(CWFM_MAG_STEP_PX, (right - x0) / (n - i0)) : CWFM_MAG_STEP_PX;
+            const xOf = (i) => i < i0 ? x0 - (i0 - i) * pxL : x0 + (i - i0) * pxR;
+            // 刻度間隔：每格太密就改每 k 格一條，長刻度為每 5k 格
+            const minPx = Math.min(i0 > 0 ? pxL : Infinity, n - i0 > 0 ? pxR : Infinity);
+            let k = 1;
+            for (const c of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]) { k = c; if (c * minPx >= CWFM_MAG_MIN_TICK_PX) break; }
+
+            const r = slider.getBoundingClientRect();
+            const H = 64;
+            const top = Math.round(r.top + r.height / 2 - H / 2);
+            const box = document.createElement('div');
+            box.className = 'cwfm-mag';
+            box.style.left = boxL + 'px'; box.style.top = top + 'px'; box.style.width = boxW + 'px';
+            const NS = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(NS, 'svg');
+            svg.setAttribute('width', String(boxW)); svg.setAttribute('height', String(H));
+            for (let i = 0; i <= n; i += k) {
+                const major = (i % (5 * k)) === 0;
+                const x = Math.round(xOf(i) - boxL) + (major ? 0 : 0.5);
+                const ln = document.createElementNS(NS, 'line');
+                ln.setAttribute('x1', String(x)); ln.setAttribute('x2', String(x));
+                ln.setAttribute('y1', String(H - 22 - (major ? 22 : 12))); ln.setAttribute('y2', String(H - 22));
+                ln.setAttribute('class', 'cwfm-mag-tick' + (major ? ' cwfm-mag-major' : ''));
+                svg.appendChild(ln);
+            }
+            box.appendChild(svg);
+            const fmt = (v) => String(parseFloat(v.toFixed(dec)));
+            const addLab = (i, text, cls) => {
+                const s = document.createElement('span');
+                s.className = 'cwfm-mag-lab' + (cls ? ' ' + cls : '');
+                s.textContent = text;
+                s.style.left = Math.round(xOf(i) - boxL) + 'px';
+                box.appendChild(s);
+            };
+            // 預設值：有的話標藍字＋小三角；跟兩端太近（< 40px）時兩端的數字讓給預設
+            let iDef = null;
+            if (typeof defVal === 'number' && defVal >= min && defVal <= max) iDef = Math.round((defVal - min) / step);
+            const near = (i) => iDef !== null && Math.abs(xOf(i) - xOf(iDef)) < 40;
+            if (!near(0)) addLab(0, fmt(min));
+            if (!near(n)) addLab(n, fmt(max));
+            if (iDef !== null) {
+                addLab(iDef, t('mag_default') + ' ' + fmt(min + iDef * step), 'cwfm-mag-def');
+                const m = document.createElement('div');
+                m.className = 'cwfm-mag-defmark';
+                m.style.left = Math.round(xOf(iDef) - boxL) + 'px';
+                box.appendChild(m);
+            }
+            const needle = document.createElement('div');
+            needle.className = 'cwfm-mag-needle';
+            box.appendChild(needle);
+            const bubble = document.createElement('div');
+            bubble.className = 'cwfm-mag-bubble';
+            const bt = document.createElement('small'); bt.textContent = titleText;
+            const bv = document.createElement('b');
+            bubble.appendChild(bt); bubble.appendChild(bv);
+            document.body.appendChild(box);
+            document.body.appendChild(bubble);
+            let cur = i0, changed = false;
+            const place = () => {
+                const x = xOf(cur);
+                needle.style.left = Math.round(x - boxL) + 'px';
+                bv.textContent = fmt(min + cur * step);
+                const bw = bubble.offsetWidth;
+                bubble.style.left = Math.round(Math.min(vw - 8 - bw / 2, Math.max(8 + bw / 2, x))) + 'px';
+                bubble.style.top = (top - bubble.offsetHeight - 8) + 'px';
+            };
+            place();
+            requestAnimationFrame(() => { box.classList.add('cwfm-mag-show'); bubble.classList.add('cwfm-mag-show'); });
+            const id = e.pointerId;
+            const move = (ev) => {
+                if (ev.pointerId !== id) return;
+                const dx = ev.clientX - startX;
+                let i = dx < 0 ? i0 + dx / pxL : i0 + dx / pxR;
+                i = Math.min(n, Math.max(0, Math.round(i)));
+                if (i === cur) return;
+                cur = i; changed = true;
+                slider.value = fmt(min + cur * step);
+                place();
+                slider.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            const end = (ev) => {
+                if (ev.pointerId !== id) return;
+                window.removeEventListener('pointermove', move, true);
+                window.removeEventListener('pointerup', end, true);
+                window.removeEventListener('pointercancel', end, true);
+                box.classList.remove('cwfm-mag-show'); bubble.classList.remove('cwfm-mag-show');
+                setTimeout(() => { box.remove(); bubble.remove(); }, 200);
+                cwfmPanelPeek(false);
+                if (changed) slider.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+            window.addEventListener('pointermove', move, true);
+            window.addEventListener('pointerup', end, true);
+            window.addEventListener('pointercancel', end, true);
+        }
+
         function addRangeField(labelText, key, min, max, step, unitSuffix, fieldOpts) {
             const integer = !!fieldOpts?.integer;
             const field = document.createElement('div');
@@ -6432,7 +6660,7 @@
             }
             function commit(val) {
                 const clamped = clampVal(val);
-                clearTimeout(dragTimer); dragTimer = null; dragPending = false;
+                clearTimeout(dragTimer); dragTimer = null;
                 settings[key] = clamped;
                 slider.value = String(clamped);
                 if (parseFloat(valueInput.value) !== clamped) valueInput.value = String(clamped);
@@ -6441,27 +6669,43 @@
             }
             // v1.86.0：拖動中不要每一格都重新排版——每格同步做「套用設定＋整本重排」，桌機 WebKit 量到 50～115ms／格，
             // iPad（iOS 15）更慢，排版期間滑桿完全不能動，所以卡頓、放開時一次跳過去（滑鼠、手指都一樣）。
-            // 改成：數字立刻跟著走；重排只排最新值，拖動中最多每 CWFM_SLIDER_APPLY_MS 一次（中間值跳過）；
-            // 放開（change）時一定套用最終值並存檔。存檔也只在放開時做。
-            let dragTimer = null, dragPending = false, dragLastApply = 0;
+            // v1.88.0：改成「停頓即重排」——拖動中只更新數字；停住 CWFM_SLIDER_PAUSE_MS 沒有新值才重排一次，
+            // 繼續拖再等下一次停頓；放開（change）時一定套用最終值並存檔。v1.86 的限頻在一直拖時仍會排版卡住滑桿。
+            let dragTimer = null;
             function applyDragValue() {
                 dragTimer = null;
-                if (!dragPending) return;
-                dragPending = false;
-                dragLastApply = performance.now();
                 applySettings(settings);
             }
             slider.addEventListener('input', () => {
                 const clamped = clampVal(parseFloat(slider.value));
                 settings[key] = clamped;
                 if (parseFloat(valueInput.value) !== clamped) valueInput.value = String(clamped);
-                dragPending = true;
-                if (dragTimer) return;
-                const wait = Math.max(0, CWFM_SLIDER_APPLY_MS - (performance.now() - dragLastApply));
-                // setTimeout 而不是同步：先讓瀏覽器把滑桿畫到手指的位置，再排版
-                dragTimer = setTimeout(applyDragValue, wait);
+                clearTimeout(dragTimer);
+                dragTimer = setTimeout(applyDragValue, CWFM_SLIDER_PAUSE_MS);
             });
             slider.addEventListener('change', () => commit(parseFloat(slider.value)));
+            // v1.88.0：按住時面板透明；手指（pointerType 判斷，不判斷是不是 iOS）改用放大版滑桿，
+            // 擋掉原生「點哪跳哪」與原生拖動；滑鼠／觸控板照一般拖動
+            slider.addEventListener('pointerdown', (e) => {
+                if (slider.disabled) return;
+                cwfmPanelPeek(true);
+                if (e.pointerType === 'touch') {
+                    e.preventDefault();
+                    try { cwfmSliderMagnify(slider, e, label.textContent, DEFAULT_SETTINGS[key]); }
+                    catch (err) { console.error('[cwfm] slider magnifier', err); cwfmPanelPeek(false); }
+                    return;
+                }
+                const off = (ev) => {
+                    if (ev.pointerId !== e.pointerId) return;
+                    window.removeEventListener('pointerup', off, true);
+                    window.removeEventListener('pointercancel', off, true);
+                    cwfmPanelPeek(false);
+                };
+                window.addEventListener('pointerup', off, true);
+                window.addEventListener('pointercancel', off, true);
+            });
+            // iOS：pointerdown 的 preventDefault 擋不住原生滑桿跟著手指跳，要在 touchstart 擋（非 passive）
+            slider.addEventListener('touchstart', (e) => { if (!slider.disabled) e.preventDefault(); }, { passive: false });
             valueInput.addEventListener('change', () => {
                 const val = parseFloat(valueInput.value);
                 if (Number.isNaN(val)) { valueInput.value = String(settings[key]); return; }
@@ -7498,7 +7742,8 @@
             panelRefreshers.push(() => { input.checked = bs.frontInsert; refreshInsertBtn(); });
         }
 
-        beginGroup(t('group_page_turn'));
+        beginGroup(t('group_page_turn'), false);
+        panelTarget.parentNode.dataset.cwfmTut = 'pageturn';
         // v1.85.0：分兩段小標題——翻頁方式（方向、反轉、精準定位）／左右點擊區（啟用、寬度、顯示、翻頁動畫）
         function addSubhead(text, first) {
             const h = document.createElement('div');
@@ -7576,6 +7821,7 @@
         const tapZoneWidthSlider = addRangeField(t('field_tap_zone_width'), 'tapZoneWidthPx', _tapZoneMinW, _tapZoneMaxW, 5, 'px');
         const tapZoneWidthValueInput = tapZoneWidthSlider.closest('.cwfm-field').querySelector('.cwfm-value-input');
         const tapZoneVisibleCheckbox = addCheckboxField(t('field_tap_zone_visible'), 'tapZoneVisible');
+        tapZoneVisibleCheckbox.closest('.cwfm-field').dataset.cwfmTut = 'tapvis'; // v1.88.0：首次教學第 3 步指這一列
 
         // [cwfm] 翻頁動畫：和配色區同一套模式——標題列右側是開關（toggleKey），
         // 下面直接是取色器，不另開一行。無 Auto 分頁。
@@ -7786,6 +8032,27 @@
             });
         }
 
+        // v1.88.0：「教學」分組（錯誤紀錄與關於之間，預設展開）——重看首次教學。獨立一組而不是放進「關於」：
+        // 「關於」預設收起，按鈕藏在裡面找不到；而且這是操作功能，不是版本資訊（使用者定案）
+        {
+            beginGroup(t('group_tutorial'), false);
+            const f = document.createElement('div');
+            f.className = 'cwfm-field';
+            const row = document.createElement('div');
+            row.className = 'cwfm-checkbox-row';
+            const lab = document.createElement('label');
+            lab.textContent = t('tut_group_desc');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'cwfm-confirm-cancel';
+            btn.textContent = t('tut_replay');
+            btn.style.whiteSpace = 'nowrap'; btn.style.flex = '0 0 auto'; // 窄欄時按鈕文字不要斷成兩行
+            btn.addEventListener('click', () => { try { window.__cwfm.startTutorial?.(); } catch (e) { console.error('[cwfm:tut]', e); } });
+            row.append(lab, btn);
+            f.appendChild(row);
+            panelTarget.appendChild(f);
+        }
+
         // v1.81.0：「關於」分組（預設收起）——版本、打包方式、說明頁；Tampermonkey 版多一個檢查更新。
         // 取代 v1.80.8 放在面板最底下的那一行（常駐佔空間）。Docker 建置時版本字串是「1.80.x (docker, mod <commit>)」。
         {
@@ -7855,9 +8122,11 @@
                 const availableHeight = window.innerHeight - 48 - headerHeight - MASONRY_PAD; // v1.79.1：面板在工具列（48px）下方
                 const maxPanelWidth = window.innerWidth - 40; // 左右安全間距
                 const maxColumnsByWidth = Math.max(1, Math.min(8,
-                    Math.floor((maxPanelWidth - MASONRY_PAD * 2 + MASONRY_GAP) / (MASONRY_COL_W + MASONRY_GAP))));
+                    Math.floor((maxPanelWidth - (MASONRY_PAD * 2 - MASONRY_GAP) * CWFM_PANEL_ZOOM) / ((MASONRY_COL_W + MASONRY_GAP) * CWFM_PANEL_ZOOM))));
                 // 分組寬度固定（欄寬），所以在目前位置直接量高度即可，不用先搬回單欄
-                const heights = allGroups.map((g) => g.offsetHeight + GROUP_GAP);
+                // v1.88.0：觸控放大時分組在畫面上的高度＝offsetHeight × 倍數（zoom 套在 fieldsWrap 上）
+                const Z = CWFM_PANEL_ZOOM;
+                const heights = allGroups.map((g) => (g.offsetHeight + GROUP_GAP) * Z);
                 // [cwfm] v1.78.1：棄用瀑布流，改回「順序固定、一欄一欄往下排」，但換欄
                 // 位置用最佳切法：給定欄數 k，找出讓最高那一欄最矮的切法（分組順序不變，
                 // 每欄是連續的一段）。最小可行高度用二分搜尋，再依序填滿切開。
@@ -7885,7 +8154,7 @@
                 let cols = null;
                 for (let k = 1; k <= maxColumnsByWidth; k++) {
                     cols = partition(k);
-                    if (Math.max(...cols.map((c) => c.h)) - GROUP_GAP <= availableHeight) break;
+                    if (Math.max(...cols.map((c) => c.h)) - GROUP_GAP * Z <= availableHeight) break;
                 }
                 const sig = cols.map((c) => c.items.join(',')).join('|');
                 if (sig !== lastLayoutSig) {
@@ -7899,7 +8168,7 @@
                     fieldsWrap.replaceChildren(...colEls);
                 }
                 const k = cols.length;
-                panel.style.width = (k * MASONRY_COL_W + (k - 1) * MASONRY_GAP + MASONRY_PAD * 2) + 'px';
+                panel.style.width = Math.ceil((k * MASONRY_COL_W + (k - 1) * MASONRY_GAP + MASONRY_PAD * 2) * Z) + 'px';
                 panel.style.maxWidth = 'calc(100vw - 20px)';
                 // [cwfm] 色塊寬度在欄寬排定之後才量（理由見原註解：旁邊
                 // HEX/RGB/HSV 元件的高度要等排版完成才是最終值）。
@@ -8207,6 +8476,7 @@
         const settingsBtn = document.createElement('button');
         settingsBtn.innerHTML = ICONS.settings;
         settingsBtn.setAttribute('aria-label', t('aria_settings'));
+        settingsBtn.dataset.cwfmTut = 'gear'; // v1.88.0：首次教學第 2 步指這顆
         settingsBtn.addEventListener('click', () => togglePanel(settingsPanel));
         bar.appendChild(settingsBtn);
 
@@ -8316,6 +8586,7 @@
     }
     function cwfmHideBars() {
         if (cwfmAutoHideHoveringBar) return;
+        if (document.querySelector('.cwfm-tut')) return; // v1.88.0：首次教學進行中不收工具列
         if (document.querySelector('.cwfm-panel.cwfm-open')) return; // v1.79：面板開著不收工具列
         document.documentElement.classList.add('cwfm-bars-hidden');
         toolbar?.classList.add('cwfm-autohidden');
@@ -10451,6 +10722,142 @@
             view.renderer.render();
         }
     } catch (e) { console.error(t('err_init_anchor'), e); }
+
+    // ============================================================
+    // v1.88.0：首次教學（coach marks）——背景變暗、強調處挖空＋框線＋說明卡＋箭頭；〔下一步〕才繼續、最後〔確定〕，
+    // 每一步都可〔跳過〕。每台裝置記一次（settings.tutorialSeen，跟設定一起存在這台裝置：Docker localStorage、TM GM；
+    // 不進設定檔）。升級上來的使用者也看一次（沒有紀錄就顯示，使用者定案）。設定面板「教學」分組可重看。
+    // ============================================================
+    const CWFM_TUT_VERSION = 1;          // 教學內容改版要大家重看時遞增
+    const CWFM_TUT_START_DELAY_MS = 1200; // 開書後等版面安定再開始
+    const CWFM_TUT_PAD_PX = 6;            // 挖空範圍比目標大一圈
+    function cwfmTutorial() {
+        if (document.querySelector('.cwfm-tut')) return;
+        const S = () => window.__cwfm.settings;
+        let openedPanel = false;
+        const steps = [
+            { title: 'tut_s1_title', body: 'tut_s1_body',
+              enter() { closeAllPanels(); cwfmShowBars(); },
+              // 最後一個是主要目標（說明卡貼著它）：上方工具列為主，齒輪也在上面（使用者定案）
+              targets() { return [toolbar, topToolbar].filter(Boolean); } },
+            { title: 'tut_s2_title', body: 'tut_s2_body',
+              enter() { if (settingsPanel && !settingsPanel.classList.contains('cwfm-open')) { openPanel(settingsPanel); openedPanel = true; }
+                        const g = settingsPanel?.querySelector('[data-cwfm-tut="profile"]'); g?.scrollIntoView({ block: 'start' }); },
+              targets() { return [document.querySelector('[data-cwfm-tut="gear"]'), settingsPanel?.querySelector('[data-cwfm-tut="profile"]')].filter(Boolean); } },
+            { title: 'tut_s3_title', body: 'tut_s3_body',
+              enter() {
+                  const g = settingsPanel?.querySelector('[data-cwfm-tut="pageturn"]');
+                  // 分組被收起來時暫時展開給使用者看（只改畫面，不改收合紀錄）
+                  const body = g?.querySelector('.cwfm-group-body');
+                  if (body && body.style.display === 'none') { body.style.display = ''; g.querySelector('.cwfm-group-collapse-triangle')?.classList.remove('collapsed'); settingsPanel.cwfmRelayout?.(); }
+                  settingsPanel?.querySelector('[data-cwfm-tut="tapvis"]')?.scrollIntoView({ block: 'center' });
+              },
+              targets() { return [settingsPanel?.querySelector('[data-cwfm-tut="tapvis"]')].filter(Boolean); } },
+        ];
+        let idx = 0;
+        const root = document.createElement('div');
+        root.className = 'cwfm-tut' + (CWFM_TOUCH_UI ? ' cwfm-tut-touch' : '');
+        root.dataset.cwfmOwned = 'true';
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('class', 'cwfm-tut-shade');
+        root.appendChild(svg);
+        const card = document.createElement('div');
+        card.className = 'cwfm-tut-card';
+        card.setAttribute('role', 'dialog');
+        const arrow = document.createElement('div');
+        arrow.className = 'cwfm-tut-arrow';
+        const h = document.createElement('div'); h.className = 'cwfm-tut-title';
+        const p = document.createElement('div'); p.className = 'cwfm-tut-body';
+        const foot = document.createElement('div'); foot.className = 'cwfm-tut-foot';
+        const count = document.createElement('span'); count.className = 'cwfm-tut-count';
+        const skip = document.createElement('button'); skip.type = 'button'; skip.className = 'cwfm-tut-skip'; skip.textContent = t('tut_skip');
+        const next = document.createElement('button'); next.type = 'button'; next.className = 'cwfm-tut-next';
+        foot.append(count, skip, next);
+        card.append(arrow, h, p, foot);
+        root.appendChild(card);
+        document.body.appendChild(root);
+
+        function layout() {
+            const st = steps[idx];
+            const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+            const rects = st.targets().map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+                .map((r) => ({ x: Math.max(0, r.left - CWFM_TUT_PAD_PX), y: Math.max(0, r.top - CWFM_TUT_PAD_PX),
+                               w: Math.min(vw, r.right + CWFM_TUT_PAD_PX) - Math.max(0, r.left - CWFM_TUT_PAD_PX),
+                               h: Math.min(vh, r.bottom + CWFM_TUT_PAD_PX) - Math.max(0, r.top - CWFM_TUT_PAD_PX) }));
+            svg.setAttribute('width', String(vw)); svg.setAttribute('height', String(vh));
+            const holes = rects.map((r) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="8" fill="#000"/>`).join('');
+            const rings = rects.map((r) => `<rect class="cwfm-tut-ring" x="${r.x + 1}" y="${r.y + 1}" width="${Math.max(0, r.w - 2)}" height="${Math.max(0, r.h - 2)}" rx="8"/>`).join('');
+            svg.innerHTML = `<defs><mask id="cwfm-tut-mask"><rect width="100%" height="100%" fill="#fff"/>${holes}</mask></defs>`
+                + `<rect class="cwfm-tut-dim" width="100%" height="100%" mask="url(#cwfm-tut-mask)"/>${rings}`;
+            // 說明卡：放在最後一個目標（主要說明的那一塊）下方，放不下就放上方；再不行（目標很高）放在目標旁邊的空處
+            const main = rects[rects.length - 1] || { x: vw / 2, y: vh / 2, w: 0, h: 0 };
+            const cw = card.offsetWidth, ch = card.offsetHeight, GAP = 14;
+            let top, side;
+            if (main.y + main.h + GAP + ch <= vh - 8) { top = main.y + main.h + GAP; side = 'top'; }
+            else if (main.y - GAP - ch >= 8) { top = main.y - GAP - ch; side = 'bottom'; }
+            else { top = Math.max(8, Math.min(vh - ch - 8, main.y + main.h / 2 - ch / 2)); side = null; }
+            let left;
+            if (side) left = Math.max(8, Math.min(vw - cw - 8, main.x + main.w / 2 - cw / 2));
+            else {
+                // 目標旁邊：哪邊空間大放哪邊，箭頭指向目標
+                const roomL = main.x, roomR = vw - (main.x + main.w);
+                if (Math.max(roomL, roomR) >= cw + GAP + 8) {
+                    if (roomL >= roomR) { left = main.x - GAP - cw; side = 'right'; } else { left = main.x + main.w + GAP; side = 'left'; }
+                } else {
+                    // 上下左右都放不下（窄螢幕、目標比畫面高）：固定在畫面底部、不畫箭頭；
+                    // 目標已捲到上方（scrollIntoView start），底部蓋到的是目標下半段
+                    top = vh - ch - 8; left = Math.max(8, (vw - cw) / 2); side = 'none';
+                }
+            }
+            card.style.left = Math.round(left) + 'px'; card.style.top = Math.round(top) + 'px';
+            arrow.dataset.side = side;
+            if (side === 'top' || side === 'bottom') {
+                arrow.style.top = ''; arrow.style.left = Math.round(Math.max(16, Math.min(cw - 16, main.x + main.w / 2 - left))) + 'px';
+            } else {
+                arrow.style.left = ''; arrow.style.top = Math.round(Math.max(16, Math.min(ch - 16, main.y + main.h / 2 - top))) + 'px';
+            }
+        }
+        function show() {
+            const st = steps[idx];
+            try { st.enter(); } catch (e) { console.error('[cwfm:tut] enter', e); }
+            h.textContent = t(st.title);
+            p.textContent = t(st.body);
+            count.textContent = (idx + 1) + ' / ' + steps.length;
+            next.textContent = idx === steps.length - 1 ? t('tut_done') : t('tut_next');
+            // 打開面板、捲動後版面要等一下才是最終位置
+            layout();
+            setTimeout(layout, 260);
+            // 不自動聚焦〔下一步〕：Chromium 會畫出黑色聚焦框；Enter／Esc 已由 onKey 在捕獲階段處理
+        }
+        function finish() {
+            window.removeEventListener('resize', onResize);
+            document.removeEventListener('keydown', onKey, true);
+            root.remove();
+            try { const s = S(); if (s) { s.tutorialSeen = CWFM_TUT_VERSION; saveSettings(s); } } catch (e) { console.error('[cwfm:tut] save', e); }
+            if (openedPanel) closeAllPanels();
+            else try { cwfmScheduleAutoHide(); } catch (e) { /* 工具列還沒建好 */ }
+        }
+        function onResize() { layout(); }
+        function onKey(e) {
+            // 教學在最上層：按鍵不傳給下面（不翻頁、不關面板）；Esc＝跳過、Enter＝下一步
+            e.stopPropagation();
+            if (e.key === 'Escape') { e.preventDefault(); finish(); }
+            else if (e.key === 'Enter') { e.preventDefault(); next.click(); }
+            else if (e.key !== 'Tab') e.preventDefault();
+        }
+        next.addEventListener('click', () => { if (idx < steps.length - 1) { idx++; show(); } else finish(); });
+        skip.addEventListener('click', finish);
+        window.addEventListener('resize', onResize);
+        document.addEventListener('keydown', onKey, true);
+        show();
+    }
+    window.__cwfm.startTutorial = () => { closeAllPanels(); cwfmTutorial(); };
+    try {
+        // 自動化測試用：sessionStorage 的 cwfm-no-tutorial 擋掉自動開始（不然遮罩會蓋住其他測試的點擊）
+        let noTut = false; try { noTut = sessionStorage.getItem('cwfm-no-tutorial') === '1'; } catch (e) { /* 無痕等 */ }
+        if (!noTut && (window.__cwfm.settings?.tutorialSeen || 0) < CWFM_TUT_VERSION) setTimeout(() => { try { cwfmTutorial(); } catch (e) { console.error('[cwfm:tut]', e); } }, CWFM_TUT_START_DELAY_MS);
+    } catch (e) { console.error('[cwfm:tut]', e); }
 
     dlog(t('log_takeover'), BOOK_ID);
 })();
