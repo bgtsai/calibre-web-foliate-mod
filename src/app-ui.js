@@ -189,6 +189,7 @@
             dlg_ok: '確定',
             dlg_got_it: '知道了',
             btn_rename: '重新命名',
+            chip_font_none: '不指定',
             alert_uploaded_font_deleted: '上傳字型已刪除',
             txt_theme_font_deleted_pre: '這個設定檔原本使用的上傳字型「',
             txt_theme_font_deleted_post: '」已經被刪除，這次套用改用預設字型。',
@@ -549,6 +550,7 @@
             dlg_ok: 'OK',
             dlg_got_it: 'Got it',
             btn_rename: 'Rename',
+            chip_font_none: 'None',
             alert_uploaded_font_deleted: 'Uploaded Font Deleted',
             txt_theme_font_deleted_pre: 'The uploaded font “',
             txt_theme_font_deleted_post: '” originally used by this profile has been deleted; falling back to the default font this time.',
@@ -906,7 +908,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.89.0', '2026-11-03'];
+    const CWFM_RELEASE = ['1.89.1', '2026-12-01'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -1025,7 +1027,29 @@
             maxInlineSize: INITIAL_SETTINGS?.maxInlineSize, fontSize: INITIAL_SETTINGS?.fontSize }))
         + ' INITIAL_POSITION=' + cwfmSafe(() => JSON.stringify(INITIAL_POSITION)));
 
+    // v1.89.1：書本把字級寫死在行內（<span style="font-size:16px">，常見於轉檔工具產生的 EPUB）時，
+    // 我們的字級規則只套最外層段落，行內 px 蓋過它 → 調字級無效。章節載入（排版之前）把行內的 px／pt
+    // 換成 em（16px＝1em、1pt＝4/3px），比例照原本、跟著段落字級縮放。跟 epub-s2tw-calibre-importer v1.1.0
+    // 轉檔時的做法一致（知識庫 28 號第 ⑬ 條）。只改行內 style；書本樣式表裡寫死的 px 不處理（還沒有樣本）。
+    // 只改屬性、不動節點，CFI 不受影響。
+    const CWFM_INLINE_PX_BASE = 16; // 1em 對應的 px（瀏覽器預設字級；轉檔端同值）
+    function cwfmRelativizeInlineFontSize(doc) {
+        let n = 0;
+        for (const el of doc.querySelectorAll('[style*="font-size"]')) {
+            const m = /^\s*([\d.]+)(px|pt)\s*$/i.exec(el.style.fontSize || '');
+            if (!m) continue;
+            const px = parseFloat(m[1]) * (m[2].toLowerCase() === 'pt' ? 4 / 3 : 1);
+            if (!(px > 0)) continue;
+            el.style.setProperty('font-size', +(px / CWFM_INLINE_PX_BASE).toFixed(4) + 'em', el.style.getPropertyPriority('font-size'));
+            n++;
+        }
+        return n;
+    }
     view.addEventListener('load', ({ detail }) => {
+        try {
+            const n = detail?.doc ? cwfmRelativizeInlineFontSize(detail.doc) : 0;
+            if (n) cwfmDiag('INLINE-FONTSIZE', 'index=' + detail.index + ' converted=' + n);
+        } catch (err) { console.error('[cwfm] 行內字級轉換失敗', err); }
         cwfmDiag('SECTION-LOAD', 'index=' + detail?.index + ' href=' + cwfmSafe(() => JSON.stringify(view.book?.sections?.[detail.index]?.id)));
     });
     view.addEventListener('relocate', (e) => {
@@ -3601,6 +3625,8 @@
             '  .cwfm-panel select { min-height: var(--cwfm-hit); font-size: var(--cwfm-fs-body); }',
             // v1.89.0：標籤（設定檔、配色、按鍵）與取色器分頁也是手指要點的：看得到的高度 40，可點範圍 44
             '  .cwfm-panel .cwfm-keychip { min-height: 40px; box-sizing: border-box; }',
+            // v1.89.1：標籤裡的按鈕（改名、刪除）與改名輸入框要浮在 ::after 可點範圍之上，否則手指點不到（點擊落在標籤本身）
+            '  .cwfm-keychip > button, .cwfm-keychip > input { position: relative; z-index: 1; }',
             '  .cwfm-panel .cwfm-keychip-add { min-height: 40px; box-sizing: border-box; padding: 6px 12px; position: relative; }',
             '  .cwfm-panel .cwfm-keychip-add::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); height: max(100%, var(--cwfm-hit)); }',
             // 取色器：分頁 26、數值框 35，跟電腦（20：27）同比例，整數像素直接指定高度
@@ -3759,7 +3785,7 @@
         lineSpacing: 1.4,
         justify: true,
         hyphenate: true,
-        disableLigatures: false, // 關閉連字（含詞彙替換字型的 ccmp 替換）
+        disableLigatures: true, // 關閉連字（含詞彙替換字型的 ccmp 替換）。v1.89.1：預設改成關閉連字（使用者定案；已存的自訂設定檔不動）
         flow: 'paginated',
         topBottomPadding: 48,  // px，對應 renderer 的 margin 屬性
         leftRightPadding: 120,  // v1.78：預設與點擊區預設寬度（tapZoneWidthPx）一致，文字不會被點擊區蓋到。px，對應 renderer 的 gap 屬性（換算成百分比）
@@ -4498,13 +4524,18 @@
             const lead = document.createElement('span');
             lead.className = 'cwfm-keychip-bicon';
             lead.innerHTML = cwfmChipIcon(opts.leadIcon, 14); // v1.87.0：12px 看不清楚
-            if (opts.onSelect) lead.addEventListener('click', opts.onSelect);
             chip.appendChild(lead);
         }
         const textEl = document.createElement('span');
         textEl.className = 'cwfm-keychip-text';
         textEl.textContent = text;
-        if (opts.onSelect) textEl.addEventListener('click', opts.onSelect);
+        // v1.89.1：選取改掛在整個標籤上，不掛在文字／前置圖示上。觸控時 .cwfm-keychip::after（44px 可點範圍）
+        // 蓋在子元素上面，手指點到的是標籤本身，掛在文字上的點擊永遠收不到（iPad 實機：文字書／圖片書點不動）。
+        // 改名、刪除按鈕與改名輸入框自己 stopPropagation，不會連帶觸發選取。
+        if (opts.onSelect) chip.addEventListener('click', (e) => {
+            if (e.target.closest && e.target.closest('button, input')) return;
+            opts.onSelect(e);
+        });
         chip.appendChild(textEl);
 
         if (opts.onRename) {
@@ -7468,6 +7499,16 @@
 
             function render() {
                 wrap.innerHTML = '';
+                // v1.89.1：「不指定」＝用書本自己的字型（fontFamily 空字串）。原本選了字型就取消不掉（使用者回報）
+                wrap.appendChild(cwfmBuildChip(t('chip_font_none'), {
+                    extraClass: 'cwfm-keychip-builtin' + (settings.fontFamily ? '' : ' cwfm-keychip-selected'),
+                    onSelect: () => selectFont(''),
+                }));
+                if ((settings.fontNameHistory || []).length || (settings.uploadedFonts || []).length) {
+                    const sep = document.createElement('span');
+                    sep.className = 'cwfm-keylist-sep';
+                    wrap.appendChild(sep);
+                }
                 (settings.fontNameHistory || []).forEach((name, index) => {
                     const chip = cwfmBuildChip(name, {
                         extraClass: settings.fontFamily === name ? 'cwfm-keychip-selected' : '',
@@ -7580,8 +7621,8 @@
         // 簡體詞彙替換成繁體詞彙）跟一般裝飾用連字，在瀏覽器眼中是同一套
         // 機制，沒有天生的區分方式，只能整組一起開關。開著的話詞彙替換
         // 正常運作，但可能導致特定詞彙間距比周圍窄；關掉則間距完全均勻，
-        // 但字型的詞彙替換功能也會一併失效。預設不關閉（保留詞彙替換），
-        // 讓使用者自己決定要不要犧牲間距換取替換失效。
+        // 但字型的詞彙替換功能也會一併失效。v1.89.1 起預設關閉連字（使用者定案），
+        // 要用詞彙替換字型時自己把開關關掉。
         addCheckboxField(t('field_disable_ligatures'), 'disableLigatures');
         beginGroup(t('group_layout'));
         const flowSelect = addSelectField(t('field_flow'), 'flow', [
