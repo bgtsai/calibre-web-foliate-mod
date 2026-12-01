@@ -3,6 +3,7 @@
 
   src/app-ui.js         -> const APP_SCRIPT_TEMPLATE = "...";
   foliate-src/bundle.js -> const BUNDLE_SOURCE = "...";
+  vendor/opencc-cn2t.js -> const OPENCC_SOURCE = "...";（v1.90.0，opencc-js 簡轉繁）
 
 原始碼內容「原封不動」轉成 JSON 字串，整行覆蓋，不加任何包裝
 （src/app-ui.js 本身已經含有 ;(async () => { ... })(); 外殼）。
@@ -11,6 +12,7 @@
   python3 tools/pack.py            # 兩個都打包
   python3 tools/pack.py app        # 只打包 APP_SCRIPT_TEMPLATE
   python3 tools/pack.py bundle     # 只打包 BUNDLE_SOURCE
+  python3 tools/pack.py opencc     # 只打包 OPENCC_SOURCE
   python3 tools/pack.py --check    # 只檢查是否同步，不寫入（不同步時 exit 1）
 
 @version 不在這裡處理，請另外手動修改 user.js 標頭。
@@ -33,6 +35,8 @@ USER_JS = ROOT / "calibre-web-foliate-mod.user.js"
 TARGETS = {
     "app": ("    const APP_SCRIPT_TEMPLATE = ", ROOT / "src" / "app-ui.js"),
     "bundle": ("    const BUNDLE_SOURCE = ", ROOT / "foliate-src" / "bundle.js"),
+    # v1.90.0：opencc-js 簡轉繁（第三方原檔，不改；閱讀器開關打開才執行）
+    "opencc": ("    const OPENCC_SOURCE = ", ROOT / "vendor" / "opencc-cn2t.js"),
 }
 
 

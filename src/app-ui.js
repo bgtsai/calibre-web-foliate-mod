@@ -29,6 +29,7 @@
             field_line_spacing: '\u884C\u8DDD',
             field_justify: '\u5169\u7AEF\u5C0D\u9F4A',
             field_hyphenate: '\u81EA\u52D5\u65B7\u5B57',
+            field_convert_s2t: '簡體轉繁體（含台灣用詞，切換後重新載入）',
             field_disable_ligatures: '\u95dc\u9589\u9023\u5b57\uff08\u53ef\u80fd\u4f7f\u8a5e\u5f59\u66ff\u63db\u5b57\u578b\u5931\u6548\uff09',
             field_flow: '\u7ffb\u9801\u6a21\u5f0f\uff08\u6372\u52d5\u6a21\u5f0f\u4e0b\uff0c\u9583\u9801\u5feb\u901f\u9375\u4e0d\u6703\u89f8\u767c\u7ffb\u9801\uff0c\u9581\u5b9a\u53ea\u6709 1 \u6b04\uff09',
             field_top_bottom_padding: '\u4e0a\u4e0b\u7559\u767d',
@@ -391,6 +392,7 @@
             field_line_spacing: 'Line Spacing',
             field_justify: 'Justify',
             field_hyphenate: 'Auto-hyphenate',
+            field_convert_s2t: 'Convert Simplified to Traditional Chinese (Taiwan phrases; reloads)',
             field_disable_ligatures: 'Disable ligatures (may break vocabulary-substitution fonts)',
             field_flow: 'Page Flow (in scroll mode, page-turn shortcuts do not trigger paging; locked to 1 column)',
             field_top_bottom_padding: 'Top/Bottom Margin',
@@ -908,7 +910,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.89.1', '2026-12-01'];
+    const CWFM_RELEASE = ['1.90.0', '2026-12-01'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -1032,6 +1034,42 @@
     // 換成 em（16px＝1em、1pt＝4/3px），比例照原本、跟著段落字級縮放。跟 epub-s2tw-calibre-importer v1.1.0
     // 轉檔時的做法一致（知識庫 28 號第 ⑬ 條）。只改行內 style；書本樣式表裡寫死的 px 不處理（還沒有樣本）。
     // 只改屬性、不動節點，CFI 不受影響。
+    // v1.90.0：閱讀器端簡轉繁（含台灣用詞）。用 opencc-js 1.4.2 的 cn2t（MIT／Apache-2.0，vendor/opencc-cn2t.js），
+    // 整份程式碼以字串嵌入（TM：pack.py 寫進 user.js 的 OPENCC_SOURCE；Docker：make_reader.py 替換），
+    // 開關打開時才 new Function 執行（Calibre-Web 的 CSP 有 unsafe-eval）——關著時不解析、不佔時間。
+    // 轉換做在文字內容本身，不靠字型，所以不受「關閉連字」影響。
+    // 開書當下決定要不要轉（cwfmS2TOn）：同一次開書裡渲染（load 事件）與搜尋（createDocument）用同一份轉換，
+    // 文字長度一致、CFI 才對得上。中途切換開關就重新載入頁面（見 applySettings）。
+    // 已知代價：詞彙轉換可能改變字數（例：U盘→隨身碟），開關前後存的書籤／進度在同一段裡可能差幾個字。
+    const CWFM_OPENCC_SOURCE = "__CWFM_OPENCC__";
+    const CWFM_S2T_RELOAD_DELAY_MS = 400; // 切換後等存檔、進度送出再重載 (ms)
+    let cwfmS2TOn = null; // 開書時決定（null＝還沒決定）
+    let cwfmS2TConv = null;
+    function cwfmS2TConverter() {
+        if (cwfmS2TConv) return cwfmS2TConv;
+        const exp = {};
+        const t0 = performance.now();
+        new Function('exports', 'module', CWFM_OPENCC_SOURCE)(exp, { exports: exp });
+        cwfmS2TConv = exp.Converter({ from: 'cn', to: 'twp' });
+        cwfmDiag('S2T-INIT', 'ms=' + (performance.now() - t0).toFixed(0));
+        return cwfmS2TConv;
+    }
+    function cwfmConvertDocS2T(doc) {
+        const root = doc && (doc.body || doc.documentElement);
+        if (!root) return 0;
+        const conv = cwfmS2TConverter();
+        const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: (n) => (n.parentNode && /^(script|style)$/i.test(n.parentNode.localName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+        });
+        let n = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const v = node.nodeValue;
+            if (!v || !/[\u3400-\u9fff]/.test(v)) continue;
+            const c = conv(v);
+            if (c !== v) { node.nodeValue = c; n++; }
+        }
+        return n;
+    }
     const CWFM_INLINE_PX_BASE = 16; // 1em 對應的 px（瀏覽器預設字級；轉檔端同值）
     function cwfmRelativizeInlineFontSize(doc) {
         let n = 0;
@@ -1050,6 +1088,9 @@
             const n = detail?.doc ? cwfmRelativizeInlineFontSize(detail.doc) : 0;
             if (n) cwfmDiag('INLINE-FONTSIZE', 'index=' + detail.index + ' converted=' + n);
         } catch (err) { console.error('[cwfm] 行內字級轉換失敗', err); }
+        try {
+            if (cwfmS2TOn && detail?.doc) cwfmDiag('S2T', 'index=' + detail.index + ' nodes=' + cwfmConvertDocS2T(detail.doc));
+        } catch (err) { console.error('[cwfm] 簡轉繁失敗', err); }
         cwfmDiag('SECTION-LOAD', 'index=' + detail?.index + ' href=' + cwfmSafe(() => JSON.stringify(view.book?.sections?.[detail.index]?.id)));
     });
     view.addEventListener('relocate', (e) => {
@@ -1515,6 +1556,22 @@
                 return { ...r, anchor: (doc) => cwfmSkipInsertAtCut(anchor(doc)) };
             };
         }
+        // v1.90.0：簡轉繁開書時決定；搜尋等讀 createDocument 的地方也轉，跟畫面上的文字一致
+        try {
+            cwfmS2TOn = !cwfmImg.active && !!cwfmEarlySetting('convertS2T', 'text');
+            if (cwfmS2TOn) {
+                cwfmS2TConverter();
+                for (const sec of bk.sections || []) {
+                    if (typeof sec.createDocument !== 'function') continue;
+                    const orig = sec.createDocument.bind(sec);
+                    sec.createDocument = async () => {
+                        const d = await orig();
+                        try { cwfmConvertDocS2T(d); } catch (err) { console.error('[cwfm] 簡轉繁（createDocument）失敗', err); }
+                        return d;
+                    };
+                }
+            }
+        } catch (e) { cwfmS2TOn = false; console.error('[cwfm] 簡轉繁初始化失敗，照原文開書', e); }
         try {
             const type = cwfmImg.active ? 'image' : 'text';
             const legacy = cwfmLegacyBookDir();
@@ -3785,6 +3842,7 @@
         lineSpacing: 1.4,
         justify: true,
         hyphenate: true,
+        convertS2T: false, // v1.90.0：閱讀器端簡轉繁（OpenCC cn→twp，含詞彙）
         disableLigatures: true, // 關閉連字（含詞彙替換字型的 ccmp 替換）。v1.89.1：預設改成關閉連字（使用者定案；已存的自訂設定檔不動）
         flow: 'paginated',
         topBottomPadding: 48,  // px，對應 renderer 的 margin 屬性
@@ -4604,7 +4662,7 @@
     const CWFM_THEME_FIELD_KEYS = [
         // 字型、文字排版、配色
         'fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify',
-        'hyphenate', 'disableLigatures', 'themeName', 'customTextColor',
+        'hyphenate', 'disableLigatures', 'convertS2T', 'themeName', 'customTextColor',
         'customBackgroundColor', 'customTextColorEnabled', 'customBackgroundColorEnabled',
         'activeColorTheme',
         // 版面配置
@@ -5711,6 +5769,12 @@
 
 
     function applySettings(settings) {
+        // v1.90.0：簡轉繁要在章節載入時轉，開書後切換（面板開關或切換設定檔）就重新載入頁面；存檔都是同步的，晚一點再重載
+        if (cwfmS2TOn !== null && !cwfmImg.active && !!settings?.convertS2T !== cwfmS2TOn && !window.__cwfm.s2tReloading) {
+            window.__cwfm.s2tReloading = true;
+            cwfmDiag('S2T-RELOAD', 'to=' + !!settings?.convertS2T);
+            setTimeout(() => location.reload(), CWFM_S2T_RELOAD_DELAY_MS);
+        }
         // v1.88.0：套用次數（給測試數「拖動中停頓才重排」用）
         window.__cwfm.applyCount = (window.__cwfm.applyCount || 0) + 1;
         cwfmNewCorr('SET');
@@ -7624,6 +7688,7 @@
         // 但字型的詞彙替換功能也會一併失效。v1.89.1 起預設關閉連字（使用者定案），
         // 要用詞彙替換字型時自己把開關關掉。
         addCheckboxField(t('field_disable_ligatures'), 'disableLigatures');
+        addCheckboxField(t('field_convert_s2t'), 'convertS2T');
         beginGroup(t('group_layout'));
         const flowSelect = addSelectField(t('field_flow'), 'flow', [
             ['paginated', t('flow_paginated')],
