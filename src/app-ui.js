@@ -11,6 +11,7 @@
             group_color: '\u5957\u7528\u984f\u8272',
             group_font: '\u5b57\u9ad4',
             group_typography: '\u6587\u5b57\u6392\u7248',
+            group_convert: '簡繁轉換',
             group_layout: '\u7248\u9762\u914d\u7f6e',
             group_keybindings: '快速鍵',
             group_page_turn: '翻頁設定',
@@ -29,7 +30,12 @@
             field_line_spacing: '\u884C\u8DDD',
             field_justify: '\u5169\u7AEF\u5C0D\u9F4A',
             field_hyphenate: '\u81EA\u52D5\u65B7\u5B57',
-            field_convert_s2t: '簡體轉繁體（含台灣用詞，切換後重新載入）',
+            field_convert_s2t: '啟用轉換',
+            convert_s2t: '簡→繁',
+            convert_s2tw: '簡→繁（台灣用字）',
+            convert_s2twp: '簡→繁（台灣用字＋詞彙）',
+            convert_t2s: '繁→簡',
+            convert_tw2sp: '繁（台灣）→簡（含詞彙）',
             field_disable_ligatures: '\u95dc\u9589\u9023\u5b57\uff08\u53ef\u80fd\u4f7f\u8a5e\u5f59\u66ff\u63db\u5b57\u578b\u5931\u6548\uff09',
             field_flow: '\u7ffb\u9801\u6a21\u5f0f\uff08\u6372\u52d5\u6a21\u5f0f\u4e0b\uff0c\u9583\u9801\u5feb\u901f\u9375\u4e0d\u6703\u89f8\u767c\u7ffb\u9801\uff0c\u9581\u5b9a\u53ea\u6709 1 \u6b04\uff09',
             field_top_bottom_padding: '\u4e0a\u4e0b\u7559\u767d',
@@ -374,6 +380,7 @@
             group_color: 'Apply Colors',
             group_font: 'Font',
             group_typography: 'Typography',
+            group_convert: 'Chinese conversion',
             group_layout: 'Layout',
             group_keybindings: 'Shortcuts',
             group_page_turn: 'Page Turning',
@@ -392,7 +399,12 @@
             field_line_spacing: 'Line Spacing',
             field_justify: 'Justify',
             field_hyphenate: 'Auto-hyphenate',
-            field_convert_s2t: 'Convert Simplified to Traditional Chinese (Taiwan phrases; reloads)',
+            field_convert_s2t: 'Enable conversion',
+            convert_s2t: 'Simplified → Traditional',
+            convert_s2tw: 'Simplified → Traditional (Taiwan characters)',
+            convert_s2twp: 'Simplified → Traditional (Taiwan characters + phrases)',
+            convert_t2s: 'Traditional → Simplified',
+            convert_tw2sp: 'Traditional (Taiwan) → Simplified (with phrases)',
             field_disable_ligatures: 'Disable ligatures (may break vocabulary-substitution fonts)',
             field_flow: 'Page Flow (in scroll mode, page-turn shortcuts do not trigger paging; locked to 1 column)',
             field_top_bottom_padding: 'Top/Bottom Margin',
@@ -910,7 +922,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.91.0', '2026-12-01'];
+    const CWFM_RELEASE = ['1.92.0', '2026-12-01'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -1042,16 +1054,29 @@
     // 文字長度一致、CFI 才對得上。中途切換開關就重新載入頁面（見 applySettings）。
     // 已知代價：詞彙轉換可能改變字數（例：U盘→隨身碟），開關前後存的書籤／進度在同一段裡可能差幾個字。
     const CWFM_OPENCC_SOURCE = "__CWFM_OPENCC__";
+    // v1.92.0：改成開關＋轉換方式選單（使用者定案：5 種、所有書共用、預設＝原本的 cn→twp）。
+    // 轉換表換成 opencc-js 1.4.2 的 full（兩個方向都有，vendor/opencc-full.js，比 cn2t 只多約 95 KB）。
+    // 鍵名 convertS2T 保留當開關（舊設定直接沿用），方式存在 convertMode。
+    const CWFM_CONVERT_MODES = {
+        s2t: ['cn', 't'], s2tw: ['cn', 'tw'], s2twp: ['cn', 'twp'], t2s: ['t', 'cn'], tw2sp: ['twp', 'cn'],
+    };
+    const CWFM_CONVERT_DEFAULT = 's2twp';
+    // 這次開書要用的轉換：開關關＝false，開＝方式代號（不認得的代號退回預設）
+    function cwfmConvertKey(on, mode) {
+        if (!on) return false;
+        return CWFM_CONVERT_MODES[mode] ? mode : CWFM_CONVERT_DEFAULT;
+    }
     const CWFM_S2T_RELOAD_DELAY_MS = 400; // 切換後等存檔、進度送出再重載 (ms)
-    let cwfmS2TOn = null; // 開書時決定（null＝還沒決定）
+    let cwfmS2TOn = null; // 開書時決定：null＝還沒決定、false＝不轉、字串＝CWFM_CONVERT_MODES 的代號
     let cwfmS2TConv = null;
     function cwfmS2TConverter() {
         if (cwfmS2TConv) return cwfmS2TConv;
         const exp = {};
         const t0 = performance.now();
         new Function('exports', 'module', CWFM_OPENCC_SOURCE)(exp, { exports: exp });
-        cwfmS2TConv = exp.Converter({ from: 'cn', to: 'twp' });
-        cwfmDiag('S2T-INIT', 'ms=' + (performance.now() - t0).toFixed(0));
+        const [from, to] = CWFM_CONVERT_MODES[cwfmS2TOn] || CWFM_CONVERT_MODES[CWFM_CONVERT_DEFAULT];
+        cwfmS2TConv = exp.Converter({ from, to });
+        cwfmDiag('S2T-INIT', 'mode=' + cwfmS2TOn + ' ms=' + (performance.now() - t0).toFixed(0));
         return cwfmS2TConv;
     }
     function cwfmConvertDocS2T(doc) {
@@ -1558,7 +1583,7 @@
         }
         // v1.90.0：簡轉繁開書時決定；搜尋等讀 createDocument 的地方也轉，跟畫面上的文字一致
         try {
-            cwfmS2TOn = !cwfmImg.active && !!cwfmEarlySetting('convertS2T', 'text');
+            cwfmS2TOn = !cwfmImg.active && cwfmConvertKey(!!cwfmEarlySetting('convertS2T', 'text'), (INITIAL_SETTINGS || {}).convertMode);
             if (cwfmS2TOn) {
                 cwfmS2TConverter();
                 for (const sec of bk.sections || []) {
@@ -3369,6 +3394,7 @@
             '.cwfm-switch input:disabled + .cwfm-switch-track { opacity: 0.4; }',
             '.cwfm-switch input:disabled { cursor: not-allowed; }',
             '.cwfm-switch:has(input:disabled) { cursor: not-allowed; }',
+            '.cwfm-panel select:disabled { opacity: 0.4; cursor: not-allowed; }', // v1.92.0：簡繁轉換關掉時的方式選單
             '.cwfm-panel input[type="range"]:disabled { opacity: 0.4; cursor: not-allowed; }',
             // [cwfm] 單位文字（%、px、em、或空字串）長度不一樣，導致輸入框
             // 本身的右邊界跟著單位文字的寬度跑掉、參差不齊——輸入框自己
@@ -3924,7 +3950,8 @@
         lineSpacing: 1.4,
         justify: true,
         hyphenate: true,
-        convertS2T: false, // v1.90.0：閱讀器端簡轉繁（OpenCC cn→twp，含詞彙）
+        convertS2T: false, // v1.90.0：閱讀器端簡繁轉換的開關
+        convertMode: 's2twp', // v1.92.0：轉換方式（CWFM_CONVERT_MODES 的代號）；所有書共用，刻意不放進 CWFM_THEME_FIELD_KEYS（使用者定案）
         disableLigatures: true, // 關閉連字（含詞彙替換字型的 ccmp 替換）。v1.89.1：預設改成關閉連字（使用者定案；已存的自訂設定檔不動）
         flow: 'paginated',
         topBottomPadding: 48,  // px，對應 renderer 的 margin 屬性
@@ -5852,9 +5879,10 @@
 
     function applySettings(settings) {
         // v1.90.0：簡轉繁要在章節載入時轉，開書後切換（面板開關或切換設定檔）就重新載入頁面；存檔都是同步的，晚一點再重載
-        if (cwfmS2TOn !== null && !cwfmImg.active && !!settings?.convertS2T !== cwfmS2TOn && !window.__cwfm.s2tReloading) {
+        const cwfmConvWant = cwfmConvertKey(!!settings?.convertS2T, settings?.convertMode);
+        if (cwfmS2TOn !== null && !cwfmImg.active && cwfmConvWant !== cwfmS2TOn && !window.__cwfm.s2tReloading) {
             window.__cwfm.s2tReloading = true;
-            cwfmDiag('S2T-RELOAD', 'to=' + !!settings?.convertS2T);
+            cwfmDiag('S2T-RELOAD', 'to=' + cwfmConvWant);
             setTimeout(() => location.reload(), CWFM_S2T_RELOAD_DELAY_MS);
         }
         // v1.88.0：套用次數（給測試數「拖動中停頓才重排」用）
@@ -7770,7 +7798,22 @@
         // 但字型的詞彙替換功能也會一併失效。v1.89.1 起預設關閉連字（使用者定案），
         // 要用詞彙替換字型時自己把開關關掉。
         addCheckboxField(t('field_disable_ligatures'), 'disableLigatures');
-        addCheckboxField(t('field_convert_s2t'), 'convertS2T');
+        // v1.92.0：獨立分組「簡繁轉換」（排版之後、版面之前，預設收合；使用者定案）——它改的是文字本身、
+        // 切換要重新載入，跟只改排法的排版項目不同類。開關＋轉換方式選單；開關關掉時選單變灰、保留上次的選擇
+        beginGroup(t('group_convert'));
+        {
+            const convInput = addCheckboxField(t('field_convert_s2t'), 'convertS2T');
+            const convSelect = addSelectField('', 'convertMode',
+                Object.keys(CWFM_CONVERT_MODES).map((k) => [k, t('convert_' + k)]));
+            // 選單搬進開關那一欄，緊接在開關下面（同一欄，中間不留分隔線與欄距）
+            const convField = convSelect.parentNode;
+            convInput.closest('.cwfm-field').appendChild(convSelect);
+            convField.remove();
+            const syncConv = () => { convSelect.disabled = !settings.convertS2T; };
+            convInput.addEventListener('change', syncConv);
+            panelRefreshers.push(syncConv);
+            syncConv();
+        }
         beginGroup(t('group_layout'));
         const flowSelect = addSelectField(t('field_flow'), 'flow', [
             ['paginated', t('flow_paginated')],

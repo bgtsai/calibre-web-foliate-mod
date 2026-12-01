@@ -3,7 +3,7 @@
 
   src/app-ui.js         -> const APP_SCRIPT_TEMPLATE = "...";
   foliate-src/bundle.js -> const BUNDLE_SOURCE = "...";
-  vendor/opencc-cn2t.js -> const OPENCC_SOURCE = "...";（v1.90.0，opencc-js 簡轉繁）
+  vendor/opencc-full.js -> const OPENCC_SOURCE = "...";（v1.90.0 起，opencc-js；v1.92.0 改 full，兩個方向）
 
 原始碼內容「原封不動」轉成 JSON 字串，整行覆蓋，不加任何包裝
 （src/app-ui.js 本身已經含有 ;(async () => { ... })(); 外殼）。
@@ -36,7 +36,7 @@ TARGETS = {
     "app": ("    const APP_SCRIPT_TEMPLATE = ", ROOT / "src" / "app-ui.js"),
     "bundle": ("    const BUNDLE_SOURCE = ", ROOT / "foliate-src" / "bundle.js"),
     # v1.90.0：opencc-js 簡轉繁（第三方原檔，不改；閱讀器開關打開才執行）
-    "opencc": ("    const OPENCC_SOURCE = ", ROOT / "vendor" / "opencc-cn2t.js"),
+    "opencc": ("    const OPENCC_SOURCE = ", ROOT / "vendor" / "opencc-full.js"),
 }
 
 
