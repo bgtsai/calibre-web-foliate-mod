@@ -26143,7 +26143,9 @@ class md extends HTMLElement {
   #Xd() {
     return (
       this.#Os && (this.#Os.destroy(), this.#De.removeChild(this.#Os.element)),
-      (this.#Os = new gd({ container: this, onExpand: () => this.#qd(this.#Rd) })),
+      // [cwfm] v1.92.0：cwfmInvalidate 後、重新載入前（#l＝-1）舊章節的版面變動不重新定位：鎖定的錨點
+      // 會被解析到舊文件上而丟錯（[cwfm:marker] 對位失敗），重新載入後 #nu 自己會定位
+      (this.#Os = new gd({ container: this, onExpand: () => (this.#l < 0 ? undefined : this.#qd(this.#Rd)) })),
       this.#De.append(this.#Os.element),
       this.#Os
     );
@@ -26463,6 +26465,8 @@ class md extends HTMLElement {
     return ld(this.#Os.document, this.start - t, this.end - t, this.#Qd());
   }
   getVisibleRange() {
+    // [cwfm] v1.92.0：cwfmInvalidate 之後、重新載入之前（#l＝-1）或還沒有任何章節時，沒有可見範圍
+    if (!this.#Os || this.#l < 0) return null;
     return this.#su();
   }
   cwfmGetCurrentPageRange() {
@@ -26483,6 +26487,11 @@ class md extends HTMLElement {
     return null;
   }
   #Gd(t) {
+    // [cwfm] v1.92.0：cwfmInvalidate 把 #l 設成 -1 之後、goTo 重新載入之前，舊章節的版面變動（onExpand）
+    // 仍會走到這裡，送出 index＝-1 的 relocate → view.getCFI 讀 sections[-1].cfi 丟錯（文字書切到「圖片書」
+    // 設定檔時翻頁方向改變、觸發重排就會發生，v1.89.0 起 iPad 錯誤面板 ⚠）。這段期間不送 relocate、不更新 #Rd，
+    // 等重新載入後由正常流程送出
+    if (this.#l < 0) return;
     const e = this.#su();
     ((this.#Vd = e),
       "selection" !== t && "navigation" !== t && "anchor" !== t ? (this.#Rd = e) : (this.#Od = !0));
@@ -26631,7 +26640,8 @@ class md extends HTMLElement {
     return this.goTo({ index: t });
   }
   getContents() {
-    return this.#Os
+    // [cwfm] v1.92.0：#l＝-1（cwfmInvalidate 後、重新載入前）不回傳舊章節，免得外面拿 -1 去查 sections
+    return this.#Os && this.#l >= 0
       ? [{ index: this.#l, overlayer: this.#Os.overlayer, doc: this.#Os.document }]
       : [];
   }

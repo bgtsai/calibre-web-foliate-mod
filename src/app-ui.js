@@ -5699,7 +5699,11 @@
             if (!cur || !cwfmLockedAnchorCfi) { cwfmDiag('ALIGN-SKIP', '#' + id + ' 原因=' + (!cur ? '沒有載入的章節' : '沒有鎖定值')); return null; }
             const resolved = view.resolveCFI(cwfmLockedAnchorCfi);
             if (!resolved || resolved.index !== cur.index) { cwfmDiag('ALIGN-SKIP', '#' + id + ' 原因=鎖定值不在目前章節 resolvedIndex=' + resolved?.index + ' currentIndex=' + cur.index); return null; }
-            const range = resolved.anchor(curDoc);
+            // v1.92.0：重新載入章節的過程中（例：文字書切到「圖片書」設定檔、翻頁方向改變觸發重排），舊 iframe 的文件
+            // 已被清空但還會收到一次版面變動，鎖定值解析不到節點會丟錯（iPad 錯誤面板 ⚠）。解析失敗跟解析不出位置
+            // 一樣處理：這次不對位，交給引擎原本的錨點；新文件載入後會再對位一次
+            let range = null;
+            try { range = resolved.anchor(curDoc); } catch (err) { cwfmDiag('ALIGN-SKIP', '#' + id + ' 原因=鎖定值解析失敗 ' + String(err && err.message || err)); return null; }
             if (!range) { cwfmDiag('ALIGN-SKIP', '#' + id + ' 原因=鎖定值解析不出位置'); return null; }
             const start = cwfmFirstTextFrom(curDoc, range.startContainer, range.startOffset);
             if (!start) { cwfmDiag('ALIGN-SKIP', '#' + id + ' 原因=錨點之後沒有文字'); return null; }
