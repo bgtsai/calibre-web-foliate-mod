@@ -910,7 +910,7 @@
     // ============================================================
     const CWFM_VERSION = "__CWFM_VERSION__";
     // v1.81.1：發布日期由 tools/pack.py 在版本改變時自動寫入（台北時間），不要手改
-    const CWFM_RELEASE = ['1.90.0', '2026-12-01'];
+    const CWFM_RELEASE = ['1.91.0', '2026-12-01'];
     let cwfmDiagSeq = 0;
     let cwfmCorr = 'BOOT';
     const cwfmCorrCounters = {};
@@ -2249,6 +2249,72 @@
     }
     window.__cwfm.setFrontInsert = cwfmSetFrontInsert;
 
+    // v1.91.0：書檔快取（每台裝置各自一份）。存 ArrayBuffer 不存 Blob（舊版 Safari 的 IndexedDB 存 Blob 有過問題）。
+    // 上限：總量 CWFM_BOOKCACHE_MAX_BYTES、本數 CWFM_BOOKCACHE_MAX_BOOKS，超過就丟最久沒開的。
+    // localStorage 的 cwfm-bookcache-<書號> 只放驗證用的 ETag／Last-Modified（開機段落要同步讀，IndexedDB 是非同步）。
+    const CWFM_BOOKCACHE_DB = 'cwfm-bookcache';
+    const CWFM_BOOKCACHE_STORE = 'books';
+    const CWFM_BOOKCACHE_MAX_BYTES = 300 * 1024 * 1024; // iOS 15 每個網站約 1GB，留給設定、字型與其他
+    const CWFM_BOOKCACHE_MAX_BOOKS = 30;
+    const cwfmBookCacheMetaKey = () => 'cwfm-bookcache-' + BOOK_ID;
+    function cwfmBookCacheCondHeaders() {
+        try {
+            const m = JSON.parse(localStorage.getItem(cwfmBookCacheMetaKey()) || 'null');
+            const h = {};
+            if (m?.etag) h['If-None-Match'] = m.etag;
+            if (m?.lm) h['If-Modified-Since'] = m.lm;
+            return h;
+        } catch (e) { return {}; }
+    }
+    function cwfmBookCacheForget() { try { localStorage.removeItem(cwfmBookCacheMetaKey()); } catch (e) { /* 只是少一次快取 */ } }
+    function cwfmBookCacheDb() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(CWFM_BOOKCACHE_DB, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(CWFM_BOOKCACHE_STORE, { keyPath: 'id' });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    function cwfmIdb(db, mode, fn) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(CWFM_BOOKCACHE_STORE, mode);
+            const out = fn(tx.objectStore(CWFM_BOOKCACHE_STORE));
+            tx.oncomplete = () => resolve(out && 'result' in out ? out.result : undefined);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+    async function cwfmBookCacheGet() {
+        const db = await cwfmBookCacheDb();
+        try {
+            const rec = await cwfmIdb(db, 'readonly', (st) => st.get(String(BOOK_ID)));
+            if (!rec || !rec.data) return null;
+            rec.usedAt = Date.now();
+            cwfmIdb(db, 'readwrite', (st) => st.put(rec)).catch(() => {});
+            return new Blob([rec.data], { type: 'application/epub+zip' });
+        } finally { setTimeout(() => db.close(), 1000); }
+    }
+    async function cwfmBookCachePut(blob, etag, lastMod) {
+        if (!etag && !lastMod) return; // 沒有驗證依據就不存（之後無法判斷書有沒有改）
+        if (blob.size > CWFM_BOOKCACHE_MAX_BYTES) return;
+        const data = await blob.arrayBuffer();
+        const db = await cwfmBookCacheDb();
+        try {
+            await cwfmIdb(db, 'readwrite', (st) => st.put({ id: String(BOOK_ID), data, size: blob.size, etag, lm: lastMod, usedAt: Date.now() }));
+            localStorage.setItem(cwfmBookCacheMetaKey(), JSON.stringify({ etag, lm: lastMod }));
+            // 超過上限：丟最久沒開的（不丟這本）
+            const all = await cwfmIdb(db, 'readonly', (st) => st.getAll());
+            const list = (all || []).map((r) => ({ id: r.id, size: r.size || 0, usedAt: r.usedAt || 0 })).sort((a, b) => b.usedAt - a.usedAt);
+            let total = 0; const drop = [];
+            list.forEach((r, i) => { total += r.size; if (r.id !== String(BOOK_ID) && (total > CWFM_BOOKCACHE_MAX_BYTES || i >= CWFM_BOOKCACHE_MAX_BOOKS)) drop.push(r.id); });
+            if (drop.length) {
+                await cwfmIdb(db, 'readwrite', (st) => drop.forEach((id) => st.delete(id)));
+                drop.forEach((id) => { try { localStorage.removeItem('cwfm-bookcache-' + id); } catch (e) { /* 略 */ } });
+            }
+            cwfmDiag('BOOKCACHE', 'saved size=' + blob.size + ' books=' + list.length + ' dropped=' + drop.length);
+        } finally { db.close(); }
+    }
+
     let book;
     let cwfmRestoredCfi = null; // 開書還原到的位置；精準定位開啟時用它當初始鎖定點（見檔尾 LOCK-SET）
     // v1.79：書籤／跳轉紀錄跟書檔同時下載；在還原位置之前等它讀好（這時還沒有掛任何 relocate 監聽器，
@@ -2257,11 +2323,27 @@
     try {
         // v1.80.5：書檔改成頁面一開始就先下載（Docker 開機段落／Tampermonkey 外層先發出請求，放在
         // window.__cwfmBookPrefetch），跟閱讀器程式本身的下載重疊；沒有預先請求（或失敗）就照舊自己抓
+        // v1.91.0：書檔快取在這台裝置（IndexedDB）。預先下載帶 If-None-Match／If-Modified-Since（meta 存 localStorage，
+        // 開機段落同步讀得到），伺服器回 304 就用快取，書有改過（200）就整本重抓並更新快取。
         let res = null;
         try { if (window.__cwfmBookPrefetch) res = await window.__cwfmBookPrefetch; } catch (e) { console.error('[cwfm:load] 預先下載失敗，改自己下載', e); }
-        if (!res || !res.ok || res.bodyUsed) res = await fetch('/show/' + BOOK_ID + '/epub/file.epub', { credentials: 'same-origin' });
-        if (!res.ok) throw new Error(t('err_download_failed2') + res.status);
-        const blob = await cwfmReadBodyWithProgress(res);
+        const bookUrl = '/show/' + BOOK_ID + '/epub/file.epub';
+        if (!res || (!res.ok && res.status !== 304) || res.bodyUsed) res = await fetch(bookUrl, { credentials: 'same-origin', headers: cwfmBookCacheCondHeaders() });
+        let blob = null;
+        if (res.status === 304) {
+            blob = await cwfmBookCacheGet().catch((e) => { console.error('[cwfm:bookcache] 讀取快取失敗', e); return null; });
+            cwfmDiag('BOOKCACHE', '304 hit=' + !!blob + ' size=' + (blob ? blob.size : 0));
+            if (!blob) { // 快取被清掉（iOS 會回收）但 meta 還在：不帶條件重抓
+                cwfmBookCacheForget();
+                res = await fetch(bookUrl, { credentials: 'same-origin', cache: 'no-store' });
+            }
+        }
+        if (!blob) {
+            if (!res.ok) throw new Error(t('err_download_failed2') + res.status);
+            const etag = res.headers.get('ETag'), lastMod = res.headers.get('Last-Modified');
+            blob = await cwfmReadBodyWithProgress(res);
+            cwfmBookCachePut(blob, etag, lastMod).catch((e) => console.error('[cwfm:bookcache] 寫入快取失敗（照常開書）', e));
+        }
         cwfmLoadingText(t('loading_opening'));
         const file = new File([blob], BOOK_ID + '.epub', { type: 'application/epub+zip' });
 
